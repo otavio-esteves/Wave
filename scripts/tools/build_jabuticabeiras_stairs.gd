@@ -3,6 +3,7 @@ extends RefCounted
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const F = preload("res://scripts/tools/build_jabuticabeiras_facades.gd").Facade
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
+const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
 const M = Masonry.Finish
 const STATION := 32.5
 const STEP_DEPTH := 0.43
@@ -49,7 +50,8 @@ func build(facades: RefCounted) -> void:
 		_box(Vector3(x, 1.65, 0.34), Vector3(0.32, 0.055, 0.32), "dark_iron")
 		_street.add_lamp(_frame * Vector3(x, 1.52, 0.49), 2.5, 0.74, 0.53)
 		_planting(direction)
-	_upper_trellis()
+	_terraces()
+	_upper_gallery()
 	_stairs_sign()
 	_courtyard(facades)
 
@@ -79,28 +81,27 @@ func _planting(direction: float) -> void:
 			_street.understory(_frame * site, 1.10 + 0.12 * (branch % 2), _yaw + branch * 1.73, branch == 2)
 
 
-func _upper_trellis() -> void:
-	var level := STEPS * STEP_RISE
-	var rear := -7.91
-	var near := -6.96
-	var upper := level + 2.35
-	var timber := Color("8d7054")
-	for x: float in [-2.33, 2.33]:
-		_masonry.box(Vector3(x, level + 1.16, rear), Vector3(0.15, 2.37, 0.16), M.WOOD, timber)
-		_masonry.box(Vector3(x, level + 0.21, rear), Vector3(0.29, 0.406, 0.28), M.STONE, Color("a19c89"))
-		_street.beam(_frame * Vector3(x, upper - 0.48, rear), _frame * Vector3(x * 0.77, upper - 0.10, near),
-			0.027, "steel_gate")
-	_masonry.box(Vector3(0, upper, rear), Vector3(5.09, 0.142, 0.125), M.WOOD, timber)
-	_masonry.box(Vector3(0, upper - 0.08, near), Vector3(5.19, 0.12, 0.13), M.WOOD, timber)
-	for slat in 13:
-		var x := (slat - 6.0) * 0.38
-		_masonry.box(Vector3(x, upper + 0.031, (near + rear) * 0.5), Vector3(0.062, 0.073, 1.20), M.WOOD, timber)
-	for site: Vector3 in [Vector3(-1.91, upper - 0.24, rear), Vector3(-1.44, upper - 0.19, near),
-			Vector3(1.87, upper - 0.21, rear), Vector3(2.29, upper - 0.42, near)]:
-		_street.understory(_frame * site, 0.89, site.x * 1.37, absf(site.x) > 2.0)
-	var lantern := Vector3(0.0, upper - 0.25, rear + 0.42)
-	_masonry.box(lantern, Vector3(0.29, 0.093, 0.18), M.LIGHT, Color("ebbc7a"))
-	_street.add_lamp(_frame * lantern, 2.60, 0.75, 0.48)
+func _terraces() -> void:
+	var architecture := Architecture.new(_street, _masonry)
+	for tier in 3:
+		var depth := 0.76 + tier * 1.61
+		var height := 0.82 + tier * 0.56
+		for side: float in [-1.0, 1.0]:
+			var x := side * (2.69 + (tier % 2) * 0.14)
+			architecture.rubble_wall(Vector3(x, height * 0.36, -depth), 1.18, height, 0.39, tier * 29 + int(side * 103))
+			_masonry.box(Vector3(x, height * 0.38, -depth - 0.71), Vector3(1.05, height * 0.73, 1.47),
+				M.RUBBLE, Color("8c8e7d"))
+			_box(Vector3(x, height * 0.77, -depth - 0.58), Vector3(1.02, 0.09, 1.07), "soil")
+			_street.xanadu(_frame * Vector3(x, height * 0.82, -depth - 0.64), 1.36 + (tier % 2) * 0.24, _yaw + side * 2 + tier)
+
+
+func _upper_gallery() -> void:
+	var upper := _frame * Transform3D(Basis.IDENTITY, Vector3(0.0, STEPS * STEP_RISE, -8.41))
+	_masonry.begin(upper)
+	var structure := Architecture.new(_street, _masonry)
+	structure.arcade(upper, 4.86, 1.35, 0.055, 2.69, 2, Color("c2b390"), Color("b5a58b"), false)
+	structure.street_gable(0.0, 5.21, 2.88, 1.56, 1.91, 0.86, Color("c7ba9e"), Color("b6aaa0"))
+	_masonry.begin(_frame)
 
 
 func _stairs_sign() -> void:

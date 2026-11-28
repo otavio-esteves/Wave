@@ -135,9 +135,13 @@ func _run() -> void:
 	await _seconds(0.1)
 	_check(audio.get("_gear") == 0, "a deliberate slowdown permits a downshift")
 
+	car.set_physics_process(true)
+	await _enter_slide(1.0, 0.7)
+	await _seconds(0.5)
+	_check(audio.tires.playing and audio.wind.playing, "a moving slide produces both tire and airflow audio")
 	paused = true
-	await process_frame
-	_check(audio.tires.stream_paused and audio.wind.stream_paused, "pause suspends both new vehicle feedback layers")
+	await _frames(2)
+	_check(audio.tires.stream_paused and audio.wind.stream_paused, "pause suspends both active vehicle feedback layers")
 	paused = false
 	car.reset_car()
 	world.queue_free()

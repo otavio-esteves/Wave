@@ -1,9 +1,10 @@
 extends RefCounted
 
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
+const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
 const M = Masonry.Finish
 const GLASS = preload("res://assets/shaders/jabuticabeiras/greenhouse_glass.gdshader")
-const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-apos-garoa.png")
+const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
 const BRICK := Color("aa8872")
 const BASALT := Color("777a70")
 const BASE := Color("adab97")
@@ -30,11 +31,11 @@ func build(origin: Vector3, yaw: float) -> void:
 
 func _entry() -> void:
 	var yaw := _frame.basis.get_euler().y
+	var architecture := Architecture.new(_street, _masonry)
 	_street.add_collision(_frame * Vector3(0.0, 0.16, 0.0), Vector3(34.1, 0.47, 0.64), yaw)
 	for side: float in [-1.0, 1.0]:
 		_street.add_collision(_frame * Vector3(side * 9.45, 0.64, 0.0), Vector3(12.25, 1.39, 0.51), yaw)
-		_masonry.box(Vector3(side * 9.58, 0.58, 0.0), Vector3(13.55, 1.27, 0.53), M.STONE, BASALT)
-		_masonry.box(Vector3(side * 9.58, 1.24, 0.0), Vector3(13.69, 0.11, 0.64), M.STONE, BASE)
+		architecture.rubble_wall(Vector3(side * 9.58, 0.57, -0.01), 13.55, 1.31, 0.53, int(side * 197.0))
 		for pier: float in [3.13, 7.61, 12.06]:
 			var width := 0.75 if pier < 4.0 else 0.49
 			var high := 2.62 if pier < 4.0 else 2.14
@@ -48,6 +49,8 @@ func _entry() -> void:
 		var site := Vector3(side * 3.88, 0.31, -1.68)
 		_street.planter(_frame * site, 1.26, yaw + side)
 		_street.understory(_frame * (site + Vector3(side * 0.64, -0.08, -0.16)), 1.11, yaw + side * 1.58, false)
+		for x: float in [5.1, 5.97, 6.89, 7.72]:
+			_street.xanadu(_frame * Vector3(side * x, 0.28, -1.24), 1.42 + sin(x * 4.2) * 0.22, yaw + x)
 	var blocks := 23
 	for segment in blocks:
 		var near := (segment + 0.035) * PI / blocks

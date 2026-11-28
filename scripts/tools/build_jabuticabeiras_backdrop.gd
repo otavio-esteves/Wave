@@ -3,16 +3,16 @@ extends RefCounted
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const CANOPY = preload("res://assets/textures/figueiras/mata-da-serra.png")
 const HILLSIDE = preload("res://assets/shaders/jabuticabeiras/hillside.gdshader")
-const SEGMENTS := 240
+const SEGMENTS := 332
 const ORIGIN := Vector3(3.4, 0.4, -Layout.LENGTH * 0.5)
 const PROFILE := [Vector2(0.58, -0.22), Vector2(0.65, -0.13), Vector2(0.71, 0.06),
 	Vector2(0.77, 0.24), Vector2(0.83, 0.47), Vector2(0.89, 0.72), Vector2(0.95, 0.89), Vector2(1.0, 1.0)]
 
 
 func build(parent: Node3D) -> void:
-	_ridge(parent, "Serra", 252.0, 54.0, 2.16, Color("829ca9"), Color("688391"), 0.24)
-	_ridge(parent, "MataDoVale", 198.0, 39.0, 4.31, Color("778d89"), Color("4a6766"), 0.54)
-	_ridge(parent, "Morro", 146.0, 28.0, 0.80, Color("7c855f"), Color("435e53"), 0.73)
+	_ridge(parent, "Serra", 258.0, 55.0, 2.16, Color("8b9bac"), Color("657888"), 0.27)
+	_ridge(parent, "MataDoVale", 198.0, 38.0, 4.31, Color("778d85"), Color("435b57"), 0.63)
+	_ridge(parent, "Morro", 146.0, 27.0, 0.80, Color("73835d"), Color("384f47"), 0.88)
 
 
 func _ridge(parent: Node3D, label: String, radius: float, height: float,
@@ -64,7 +64,9 @@ func _crest(angle: float, radius: float, height: float, phase: float) -> Vector3
 	var opening := maxf(valley, nursery)
 	var hills := maxf(0.14, long_wave + 0.098 * sin(angle * 11.0 + phase)
 		+ 0.075 * sin(angle * 19.0 - phase)) * (1.0 - 0.97 * opening)
-	hills += 0.023 * sin(angle * 53.0 + phase) + 0.009 * sin(angle * 97.0)
+	var forest_edge := 0.022 * sin(angle * 47.0 + phase) + 0.013 * sin(angle * 83.0 - phase)
+	forest_edge += 0.006 * sin(angle * 153.0 + phase) + 0.005 * cos(angle * 121.0 - phase)
+	hills += forest_edge
 	var edge := Vector2.from_angle(angle) * radius * (1.0 + 0.11 * sin(angle * 4.0 + phase))
 	return Vector3(edge.x, 1.1 + hills * height - 16.0 * opening, edge.y)
 
@@ -83,6 +85,7 @@ func _tone(angle: float, profile: Vector2, radius: float, height: float, phase: 
 	var uphill := Vector3(Vector2.from_angle(angle).x, height / radius * 2.1, Vector2.from_angle(angle).y)
 	var normal := tangent.cross(uphill).normalized()
 	var incidence := clampf(normal.dot(Layout.SUN_DIRECTION.normalized()), 0.0, 1.0)
-	var light := 0.68 + incidence * 0.32 + 0.06 * sin(angle * 10.0 - phase + profile.y * 2.0)
-	var meadow := smoothstep(0.26, 0.79, (sin(angle * 18.0 + profile.y * 5.4 + phase) + 1.0) * 0.5)
+	var light := clampf(0.67 + incidence * 0.31 + 0.07 * sin(angle * 10.0 - phase + profile.y * 2.0), 0.52, 1.0)
+	var field := sin(angle * 16.0 + profile.y * 3.84 + phase) + cos(angle * 9.0 - profile.y * 4.15 - phase)
+	var meadow := smoothstep(0.32, 0.75, 0.5 + 0.24 * field)
 	return Color(smoothstep(-0.04, 1.0, profile.y), light, meadow)

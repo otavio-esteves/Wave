@@ -8,22 +8,27 @@ const SIZE := Vector2i(224, 2400)
 # crown gutters while the two turning areas retain larger shallow pools.
 const POOLS := [
 	Vector4(4.65, -2.45, 3.9, 1.12), Vector4(9.38, 3.76, 2.7, 0.98),
-	Vector4(16.55, 2.88, 4.9, 0.54), Vector4(18.6, -2.83, 2.55, 0.64),
+	Vector4(16.55, 2.88, 4.9, 0.68), Vector4(18.6, -2.83, 2.55, 0.77),
 	Vector4(25.75, -1.62, 2.52, 0.61), Vector4(27.8, -3.10, 4.87, 0.41),
 	Vector4(35.18, 2.92, 5.4, 0.49), Vector4(44.55, -2.74, 3.2, 0.68),
 	Vector4(49.6, 2.83, 2.25, 0.39), Vector4(53.0, 3.14, 5.8, 0.34),
-	Vector4(60.05, 0.18, 2.08, 0.61), Vector4(67.42, -2.94, 3.9, 0.53),
-	Vector4(73.5, 2.94, 2.16, 0.38), Vector4(82.78, 2.89, 4.46, 0.42),
+	Vector4(60.05, 0.18, 2.08, 0.61), Vector4(67.42, -2.94, 3.9, 0.64),
+	Vector4(73.5, 2.80, 2.85, 0.57), Vector4(82.78, 2.89, 4.46, 0.52),
 	Vector4(93.97, 2.70, 3.10, 0.66), Vector4(97.43, -2.91, 4.51, 0.43),
 	Vector4(107.4, 0.32, 3.24, 0.74), Vector4(115.21, -2.93, 5.40, 0.44),
 	Vector4(121.67, 2.68, 2.10, 0.59), Vector4(133.7, 2.87, 3.8, 0.46),
 	Vector4(141.67, -3.65, 3.7, 0.92), Vector4(146.8, 4.24, 3.35, 0.92),
-	Vector4(152.2, -2.48, 3.91, 1.38), Vector4(153.2, 3.10, 3.26, 0.83),
+	Vector4(152.2, -2.48, 3.91, 1.55), Vector4(153.2, 3.10, 3.26, 0.97),
+	Vector4(23.9, 1.06, 2.71, 1.19), Vector4(41.9, -0.99, 3.24, 0.97),
+	Vector4(57.1, 1.24, 2.81, 0.69), Vector4(91.8, -1.08, 3.02, 0.94),
+	Vector4(135.8, 0.64, 2.65, 0.86),
 ]
 const REPAIRS := [
 	Rect2(-3.16, 12.5, 0.56, 11.0), Rect2(1.83, 24.7, 1.26, 2.9),
+	Rect2(-1.27, 14.0, 1.85, 5.6), Rect2(0.68, 29.0, 0.67, 9.8),
 	Rect2(-1.59, 42.0, 2.65, 1.19), Rect2(-2.24, 47.1, 0.51, 18.68),
 	Rect2(0.19, 76.22, 2.82, 5.23), Rect2(-2.96, 94.82, 1.29, 3.26),
+	Rect2(-0.66, 91.08, 2.14, 1.9), Rect2(1.91, 102.2, 1.13, 6.5),
 	Rect2(1.82, 106.14, 0.51, 14.03), Rect2(-0.67, 123.29, 2.85, 1.11),
 	Rect2(-3.11, 135.8, 1.28, 4.90), Rect2(1.47, 148.08, 2.68, 1.52),
 ]
@@ -50,7 +55,7 @@ func bake() -> ImageTexture:
 			if absf(station - pool.x) < pool.z + 0.8:
 				active_pools.append(pool)
 		for patch: Rect2 in REPAIRS:
-			if station >= patch.position.y - 0.25 and station <= patch.end.y + 0.25:
+			if station >= patch.position.y - 0.80 and station <= patch.end.y + 0.80:
 				active_repairs.append(patch)
 		var gutter_width := 0.32 + 0.09 * sin(station * 1.21) + 0.06 * cos(station * 2.69)
 		for column in SIZE.x:
@@ -60,27 +65,32 @@ func bake() -> ImageTexture:
 			var curb := maxf(width - absf(across), 0.0)
 			var gutter := (1.0 - smoothstep(0.085, gutter_width + 0.10, curb)) * (0.45 + coarse * 0.45)
 			var wheel := _wheel_track(across - sin(station * 0.092) * 0.18, station)
-			var water := 0.29 + 0.37 * coarse + 0.078 * fine + gutter * 0.42 - wheel * 0.19
+			var water := 0.13 + 0.28 * coarse + 0.057 * fine + gutter * 0.45 - wheel * 0.10
 			for site in active_pools:
 				var meander := 0.11 * sin(station * 1.7 + site.x) + 0.086 * coarse
 				var ellipse := Vector2((across - site.y - meander) / site.w, (station - site.x) / site.z)
-				var edge := ellipse.length() + coarse * 0.31 + fine * 0.14
+				var edge := ellipse.length() + coarse * 0.31 + fine * 0.22
 				var pool := 1.0 - smoothstep(0.42, 1.0, edge)
 				water = maxf(water, pool * 0.86 + water * 0.23)
-			var paint := 0.0
+			var resurfaced := 0.0
 			var tar := 0.0
 			for patch in active_repairs:
-				var outside := Vector2(maxf(patch.position.x - across, across - patch.end.x),
-					maxf(patch.position.y - station, station - patch.end.y))
-				var distance := maxf(outside.x, outside.y) + fine * 0.063 + coarse * 0.061
-				paint = maxf(paint, (1.0 - smoothstep(-0.09, 0.053, distance)) * (0.74 + coarse * 0.19))
-				tar = maxf(tar, (1.0 - smoothstep(0.016, 0.052, absf(distance))) * (0.48 + fine * 0.42))
-			var separation := absf(fposmod(station - across * 0.82 + coarse * 2.04, 21.6) - 3.89)
-			var crack := (1.0 - smoothstep(0.016, 0.052, separation)) * smoothstep(0.08, 0.51, coarse + fine * 0.30)
-			var dirt := gutter * (0.67 - 0.35 * fine) + wheel * 0.28 + 0.23 * smoothstep(0.0, 0.42, coarse)
+				var local := Vector2(across, station) - patch.get_center()
+				local.x += 0.09 * sin(station * 2.2 + patch.position.x * 3.2) + fine * 0.10
+				local.y += local.x * sin(patch.position.y) * 0.34
+				var edge := local.abs() - patch.size * 0.5 + Vector2.ONE * 0.12
+				var distance := edge.max(Vector2.ZERO).length() + minf(maxf(edge.x, edge.y), 0.0) - 0.12
+				resurfaced = maxf(resurfaced, (1.0 - smoothstep(-0.06, 0.055, distance)) * (0.83 + coarse * 0.14))
+				tar = maxf(tar, (1.0 - smoothstep(0.011, 0.055, absf(distance))) * (0.51 + fine * 0.40))
+			var separation := fposmod(station - across * 0.82 + coarse * 1.72, 21.6) - 3.89
+			var fault := smoothstep(-0.06, 0.34, coarse + fine * 0.30)
+			var crack := (1.0 - smoothstep(0.010, 0.044, absf(separation))) * fault
+			var fissure := separation + sin(across * 2.1 + station * 0.17) * 0.17
+			crack = maxf(crack, (1.0 - smoothstep(0.008, 0.038, absf(fissure))) * fault * 0.46)
+			var dirt := gutter * (0.79 - 0.38 * fine) + wheel * 0.22 + 0.24 * smoothstep(0.0, 0.42, coarse)
 			var i := (row * SIZE.x + column) * 4
 			data[i] = _byte(water)
-			data[i + 1] = _byte(paint)
+			data[i + 1] = _byte(resurfaced)
 			data[i + 2] = _byte(maxf(tar, crack))
 			data[i + 3] = _byte(dirt)
 	var image := Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8, data)

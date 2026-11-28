@@ -131,7 +131,6 @@ def build(folder):
     save("wave-road-pavers.wav", loop(recording(831720, 0.80, 3.42), 2.8, 92, 4600, 0.13))
     save("wave-road-gravel.wav", loop(recording(685231, 15.67, 5.5), 4.7, 118, 5900, 0.14))
     save("wave-road-wet.wav", loop(recording(342461, 21.0, 5.0), 3.7, 620, 7800, 0.10, 1.18))
-    save("wave-rain-cabin.wav", loop(recording(342461, 12.0, 9.0), 8.0, 85, 4150, 0.12))
     save("wave-wheel-squeal.wav", loop(recording(104026, 0.30, 1.53), 1.42, 380, 4500, 0.16, 0.92))
     stone = recording(321488, 0.34, 2.01)
     door = recording(424031, 0.003, 0.307)

@@ -1,9 +1,16 @@
 vec2 street_cloud_uv(vec3 ray) {
-	// The warm opening in the photograph sits above the western ridge.
 	float longitude = atan(ray.x, -ray.z);
 	float elevation = asin(clamp(ray.y, -1.0, 1.0));
-	float hem = fract((longitude + 0.12) / TAU + 0.25);
-	float unfolded = 1.0 - abs(1.0 - 2.0 * hem);
-	return vec2(0.08 + unfolded * 0.84,
-		clamp(0.86 - 1.24 * elevation, 0.005, 0.995));
+	return vec2(fract(longitude / TAU + 0.18), clamp(0.552 - elevation * 0.349, 0.005, 0.995));
+}
+
+vec3 street_cloud_color(sampler2D panorama, vec3 ray, float lod) {
+	vec2 uv = street_cloud_uv(ray);
+	float edge = min(uv.x, 1.0 - uv.x);
+	vec3 cloud = textureLod(panorama, uv, lod).rgb;
+	if (edge < 0.047) {
+		vec3 overlap = textureLod(panorama, vec2(1.0 - uv.x, uv.y), lod).rgb;
+		cloud = mix(overlap, cloud, 0.5 + 0.5 * smoothstep(0.0, 0.047, edge));
+	}
+	return cloud;
 }

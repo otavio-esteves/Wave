@@ -11,6 +11,7 @@ const Woods = preload("res://assets/textures/figueiras/mata-da-serra.png")
 const Meadow = preload("res://assets/textures/jabuticabeiras/grama-do-largo.png")
 const LEAVES = preload("res://assets/textures/jabuticabeiras/jabuticaba-spray.png")
 const FOLIAGE = preload("res://assets/shaders/jabuticabeiras/leaves.gdshader")
+const CONIFER_BARK = preload("res://assets/textures/rally/bark.png")
 const NORTH_EDGE := Layout.LENGTH + 24.0
 const SOUTH_EDGE := -24.0
 const LATERAL_EDGE := 49.0
@@ -39,6 +40,32 @@ const GROVES := [
 	Vector4(-110, -9, 19, 27),
 	Vector4(44, -62, 17, 24), Vector4(111, -61, 21, 27),
 	Vector4(24, 64, 14, 22), Vector4(109, 58, 12, 28),
+	Vector4(11, -20.5, 6.2, 8), Vector4(34, 22.0, 7.2, 9),
+	Vector4(58, -22.0, 7.8, 10), Vector4(75, 21.0, 7.2, 9),
+	Vector4(101, -22.0, 6.0, 8), Vector4(125, 25.0, 8.0, 10),
+	Vector4(166.0, 24.8, 11.6, 19), Vector4(174.0, -29.0, 13.1, 21),
+	Vector4(179.5, 37.2, 16.4, 27), Vector4(188.0, -41.8, 13.6, 19),
+	Vector4(205.0, 60.5, 20.2, 23), Vector4(253.0, -32.0, 17.5, 22),
+	Vector4(-28.0, -20.4, 11.1, 17), Vector4(-34.0, 36.1, 17.0, 19),
+]
+# The taller native pines sit behind the broadleaf groves, with the central
+# opening kept clear for the low view of the village from Largo do Ipê.
+const ARAUCARIA_GROVES := [
+	[Vector3(156.0, 24.4, 11.4), Vector3(167.1, 24.9, 14.0), Vector3(172.1, 23.6, 10.8),
+		Vector3(183.5, 33.9, 13.5), Vector3(189.0, 28.2, 11.9)],
+	[Vector3(168.0, -23.5, 12.8), Vector3(177.5, -28.1, 11.1), Vector3(192.1, -38.5, 15.0),
+		Vector3(214.0, -40.2, 13.5), Vector3(221.6, -32.9, 11.6)],
+	[Vector3(-27.1, 17.6, 10.8), Vector3(-37.0, 20.0, 14.6), Vector3(-52.5, 18.2, 12.8),
+		Vector3(-32.0, -19.1, 13.4), Vector3(-49.0, -23.8, 14.2)],
+	[Vector3(35.8, 31.0, 13.9), Vector3(40.0, 28.4, 10.5), Vector3(69.7, -29.3, 13.6),
+		Vector3(79.6, -31.6, 12.4), Vector3(122.0, 34.5, 14.9)],
+]
+const REAR_LOTS := [
+	Vector3(11.2, 19.6, 5.1), Vector3(20.7, 25.8, 6.2), Vector3(32.8, -23.9, 6.1),
+	Vector3(37.1, 16.9, 4.7), Vector3(49.6, -20.7, 6.4), Vector3(56.2, 23.2, 5.8),
+	Vector3(68.9, 17.4, 6.0), Vector3(77.8, -23.6, 5.2), Vector3(82.5, 27.2, 6.8),
+	Vector3(96.3, 19.0, 5.5), Vector3(110.8, -21.2, 5.8), Vector3(117.7, 20.5, 4.8),
+	Vector3(128.5, -26.3, 6.2), Vector3(138.8, 22.9, 6.0),
 ]
 
 var _masonry: Masonry
@@ -71,6 +98,7 @@ func build(parent: Node3D) -> void:
 		_patch(parent, rect, 2.2)
 	_install_canopy_meshes()
 	_forest(parent)
+	_araucarias(parent)
 	_hillside_houses()
 
 
@@ -80,6 +108,7 @@ func _patch(parent: Node3D, area: Rect2, spacing: float) -> void:
 	var vertices := PackedVector3Array()
 	var local := PackedVector2Array()
 	var shades := PackedColorArray()
+	var normals := PackedVector3Array()
 	for lane in lane_count + 1:
 		for column in across_count + 1:
 			var offset := lerpf(area.position.x, area.end.x, float(column) / across_count)
@@ -89,7 +118,11 @@ func _patch(parent: Node3D, area: Rect2, spacing: float) -> void:
 				point.y -= 0.045
 			vertices.append(point)
 			local.append(Vector2(offset, station))
-			shades.append(_biome(station, offset))
+			var across := _ground(station, offset + 1.3) - _ground(station, offset - 1.3)
+			var along := _ground(station + 1.3, offset) - _ground(station - 1.3, offset)
+			var normal := across.cross(along).normalized()
+			normals.append(normal)
+			shades.append(_biome(station, offset, normal))
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_material(_terrain)
@@ -101,7 +134,7 @@ func _patch(parent: Node3D, area: Rect2, spacing: float) -> void:
 			for index in [lower, upper, upper + 1, lower, upper + 1, lower + 1]:
 				surface.set_color(shades[index])
 				surface.set_uv(local[index])
-				surface.set_normal(Vector3.UP)
+				surface.set_normal(normals[index])
 				surface.add_vertex(vertices[index])
 	surface.index()
 	var mesh := MeshInstance3D.new()
@@ -123,7 +156,9 @@ func _height(station: float, offset: float) -> float:
 	var west_flank := (10.0 + 9.1 * cos(station * 0.042 - 0.55)) * smoothstep(0.0, 54.0, reach)
 	var east_flank := (12.0 + 9.5 * sin(station * 0.038 + 1.28)) * smoothstep(0.0, 62.0, reach)
 	var length := absf(inside - station)
-	var bank := (west_flank if offset < 0.0 else east_flank) * (1.0 - smoothstep(15.0, 52.0, length))
+	var flutes := sin(station * 0.116 + offset * 0.127) * 1.28 + cos(station * 0.055 - offset * 0.23) * 1.67
+	var bank := (west_flank if offset < 0.0 else east_flank) + flutes * smoothstep(0.0, 34.0, reach)
+	bank *= 1.0 - smoothstep(15.0, 52.0, length)
 	if is_equal_approx(inside, station):
 		return street_lift + bank
 	var floor_height := -6.0 - 0.044 * length
@@ -132,25 +167,25 @@ func _height(station: float, offset: float) -> float:
 		var separation := Vector2((station - hill.x) * 1.14, offset - hill.y).length_squared()
 		var h := hill.z * exp(-separation / (hill.w * hill.w * 1.47))
 		hills = maxf(hills, h) + minf(hills, h) * 0.33
-	var variation := sin(station * 0.128 + offset * 0.092) * 0.82 + cos(station * 0.191 - offset * 0.115) * 0.42
+	var variation := sin(station * 0.128 + offset * 0.092) * 0.95 + cos(station * 0.191 - offset * 0.115) * 0.62
+	variation += sin(station * 0.43 + offset * 0.27) * 0.29 + cos(station * 0.36 - offset * 0.42) * 0.24
 	return lerpf(street_lift + bank, floor_height + hills + variation, smoothstep(0.0, 15.0, length))
 
 
-func _biome(station: float, offset: float) -> Color:
-	var slope := Vector2(_height(station, offset + 1.6) - _height(station, offset - 1.6),
-		_height(station + 1.6, offset) - _height(station - 1.6, offset)) / 3.2
-	var steepness := slope.length()
-	var tune := 0.50 + 0.24 * sin(station * 0.088 + offset * 0.21) + 0.19 * cos(station * 0.19 - offset * 0.06)
-	var woods := smoothstep(0.25, 0.74, tune + 0.25 * steepness)
+func _biome(station: float, offset: float, normal: Vector3) -> Color:
+	var steepness := Vector2(normal.x, normal.z).length() / maxf(normal.y, 0.18)
+	var tune := 0.52 + 0.27 * sin(station * 0.084 + offset * 0.21) + 0.16 * cos(station * 0.19 - offset * 0.06)
+	var woods := smoothstep(0.24, 0.72, tune + 0.25 * steepness)
 	for grove: Vector4 in GROVES:
 		var gap := Vector2(station - grove.x, offset - grove.y)
 		if absf(gap.x) < grove.z * 1.26 and absf(gap.y) < grove.z * 1.26:
 			var reach := gap.length() / grove.z
 			var closure := (1.0 - smoothstep(0.44, 1.26, reach)) * (0.81 + 0.16 * tune)
 			woods = maxf(woods, closure)
-	var sun := Vector3(-slope.x, 1.0, slope.y).normalized().dot(Layout.SUN_DIRECTION.normalized())
-	var shade := 0.73 + 0.32 * smoothstep(-0.29, 0.65, sun)
-	return Color(woods, shade, smoothstep(0.38, 0.85, steepness) * (1.0 - woods))
+	var sun := normal.dot(Layout.SUN_DIRECTION.normalized())
+	var shade := lerpf(0.68, 1.0, smoothstep(-0.26, 0.72, sun))
+	var soil := smoothstep(0.22, 0.80, steepness) * (1.0 - woods) * (0.48 + tune * 0.52)
+	return Color(woods, shade, soil)
 
 
 func _install_canopy_meshes() -> void:
@@ -159,6 +194,7 @@ func _install_canopy_meshes() -> void:
 	_canopy_material.shader = FOLIAGE
 	_canopy_material.set_shader_parameter("leaf_spray", LEAVES)
 	_canopy_material.set_shader_parameter("distant_grove", true)
+	_canopy_material.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
 	var builder := TreeMesh.new()
 	for species in 3:
 		_canopy_meshes.append(builder.build_forest_crown(species))
@@ -169,35 +205,70 @@ func _forest(parent: Node3D) -> void:
 	for patch_index in GROVES.size():
 		var patch: Vector4 = GROVES[patch_index]
 		var placements: Array[Array] = [[], [], []]
+		var orientation := Basis(Vector3.UP, patch_index * GOLDEN_ANGLE)
 		for index in int(patch.w):
 			var angle := index * GOLDEN_ANGLE + _random.randf_range(-0.32, 0.32)
-			var sample := Vector2.from_angle(angle) * patch.z * sqrt((index + 0.5) / patch.w)
+			var radial := Vector2.from_angle(angle) * patch.z * sqrt((index + 0.5) / patch.w)
+			var sample := orientation * Vector3(radial.x, 0.0, radial.y * (0.77 + 0.16 * sin(patch_index)))
 			var station := patch.x + sample.x
-			var offset := patch.y + sample.y
-			var age := _random.randf_range(2.8, 6.0) * (1.28 if index % 11 == 0 else 1.0)
+			var offset := patch.y + sample.z
+			var age := _random.randf_range(3.5, 7.6) * (1.28 if index % 11 == 0 else 1.0)
 			var species := index % 3
 			var tree := _ground(station, offset)
 			var shape := Vector3(age * _random.randf_range(0.72, 1.13), age, age * _random.randf_range(0.68, 1.07))
 			placements[species].append(Transform3D(Basis(Vector3.UP, angle).scaled_local(shape), tree))
 		for species in 3:
-			_grove(parent, patch_index, species, _ground(patch.x, patch.y), placements[species])
+			var label := "Mata_%d_%d" % [patch_index, species]
+			_group(parent, label, _ground(patch.x, patch.y), placements[species],
+				_canopy_meshes[species], _canopy_material, 234.0)
 
 
-func _grove(parent: Node3D, patch: int, species: int, center: Vector3, placements: Array) -> void:
+func _araucarias(parent: Node3D) -> void:
+	var builder := TreeMesh.new()
+	var first := builder.build_hillside_araucaria(0)
+	var second := builder.build_hillside_araucaria(1)
+	var conifers := [first, second]
+	var foliage := _canopy_material.duplicate() as ShaderMaterial
+	foliage.resource_name = "CopasDasAraucarias"
+	var timber := StandardMaterial3D.new()
+	timber.resource_name = "CascaDasAraucarias"
+	timber.albedo_texture = CONIFER_BARK
+	timber.albedo_color = Color("8b8072")
+	timber.vertex_color_use_as_albedo = true
+	timber.roughness = 0.92
+	for area in ARAUCARIA_GROVES.size():
+		var sites: Array = ARAUCARIA_GROVES[area]
+		var center := _ground(sites[0].x, sites[0].y)
+		var placements: Array[Array] = [[], []]
+		for index in sites.size():
+			var site: Vector3 = sites[index]
+			var turn := index * GOLDEN_ANGLE + area * 0.91
+			var shape := Vector3(0.91 + 0.09 * sin(turn), 1.0, 0.94 + 0.12 * cos(turn)) * site.z
+			var matrix := Transform3D(Basis(Vector3.UP, turn).scaled_local(shape), _ground(site.x, site.y))
+			placements[index % 2].append(matrix)
+		for species in 2:
+			var label := "Mata_Araucaria_%d_%d" % [area, species]
+			var tree: Dictionary = conifers[species]
+			_group(parent, label + "_copa", center, placements[species], tree.leaves, foliage, 229.0)
+			_group(parent, label + "_tronco", center, placements[species], tree.bark, timber, 198.0)
+
+
+func _group(parent: Node3D, label: String, center: Vector3, placements: Array, mesh: ArrayMesh,
+		material: Material, draw_distance: float) -> void:
 	var multimesh := BakedMultiMesh.new()
-	multimesh.mesh = _canopy_meshes[species]
+	multimesh.mesh = mesh
 	var transforms: Array[Transform3D] = []
 	for tree: Transform3D in placements:
 		tree.origin -= center
 		transforms.append(tree)
 	multimesh.instance_transforms = transforms
 	var grove := MultiMeshInstance3D.new()
-	grove.name = "Mata_%d_%d" % [patch, species]
+	grove.name = label
 	grove.position = center
 	grove.multimesh = multimesh
-	grove.material_override = _canopy_material
+	grove.material_override = material
 	grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	grove.visibility_range_end = 224.0
+	grove.visibility_range_end = draw_distance
 	parent.add_child(grove)
 
 
@@ -216,6 +287,11 @@ func _hillside_houses() -> void:
 	for index in lots.size():
 		var lot: Vector4 = lots[index]
 		_cottage(_ground(lot.x, lot.y), lot.z, lot.w, index)
+	for index in REAR_LOTS.size():
+		var lot: Vector3 = REAR_LOTS[index]
+		var across := Layout.right(lot.x) * -signf(lot.y)
+		var yaw := atan2(across.x, across.y) + 0.18 * sin(index * 1.41)
+		_cottage(_ground(lot.x, lot.y), lot.z, yaw, index + lots.size())
 
 
 func _cottage(site: Vector3, width: float, yaw: float, index: int) -> void:
@@ -248,12 +324,10 @@ func _cottage(site: Vector3, width: float, yaw: float, index: int) -> void:
 	_masonry.box(Vector3(0, height - 0.045, 0.273), Vector3(eaves * 2.02, 0.13, 0.075), M.WOOD, joinery)
 	for side: float in [-1.0, 1.0]:
 		var x := width * 0.27 * side
-		var lit := (index + int(side > 0.0)) % 4 == 1
 		var center := Vector3(x, height * 0.66, 0.025)
-		var sash := M.LIGHT if lit else M.METAL
-		var glass := Color("c88d45") if lit else joinery.darkened(0.34)
+		var glass := Color("617789").lerp(joinery, 0.30 + 0.18 * ((index + int(side > 0.0)) % 3))
 		_masonry.box(center, Vector3(0.96, 0.91, 0.085), M.WOOD, joinery)
-		_masonry.box(center + Vector3.BACK * 0.055, Vector3(0.78, 0.73, 0.025), sash, glass, 0.90)
+		_masonry.box(center + Vector3.BACK * 0.055, Vector3(0.78, 0.73, 0.025), M.GLASS, glass, 0.90)
 		_masonry.box(center + Vector3.BACK * 0.073, Vector3(0.045, 0.76, 0.028), M.WOOD, joinery)
 		_masonry.box(center + Vector3(0, -0.43, 0.084), Vector3(1.03, 0.09, 0.17), M.STONE, wall)
 	_masonry.box(Vector3(0, 0.93, 0.024), Vector3(0.75, 1.86, 0.09), M.WOOD, joinery)

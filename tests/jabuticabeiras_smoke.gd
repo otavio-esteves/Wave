@@ -1,7 +1,7 @@
 extends SceneTree
 
 const STREET := "res://scenes/city/jabuticabeiras/drive_jabuticabeiras.tscn"
-const FIGUEIRAS := "res://scenes/city/figueiras/drive_figueiras.tscn"
+const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const FixtureInput = preload("fixture_input.gd")
 const FixtureAudio = preload("fixture_audio.gd")
@@ -36,11 +36,35 @@ func _run() -> void:
 	var shelves := street.get_node_or_null("PadariaPrateleiras") as MeshInstance3D
 	_check(glass != null and shelves != null and glass.position.distance_to(shelves.position) > 1.0,
 		"the bakery display packages its glass and recessed interior")
+	var garage_car := street.find_child("service_car_*", false, false) as MultiMeshInstance3D
+	_check(garage_car != null and garage_car.multimesh.instance_count == 1,
+		"the workshop has the modeled service car on its lift")
 	var architecture := street.find_children("Alvenaria_*", "MeshInstance3D", false, false)
 	var masonry := (architecture[0] as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial if not architecture.is_empty() else null
 	var atlas := masonry.get_shader_parameter("finishes") as Texture2D if masonry != null else null
 	_check(architecture.size() >= 10 and atlas != null and atlas.get_width() > 500,
 		"the rebuilt facades contain sector meshes and their packaged material atlas")
+	var trim_atlas := masonry.get_shader_parameter("shop_finishes") as Texture2D if masonry != null else null
+	_check(trim_atlas != null and trim_atlas.get_width() > 1200
+		and masonry.get_shader_parameter("opposite_frontage") is Texture2D,
+		"the scene carries the photographic shop finishes and the reflected frontage atlas")
+	_check(masonry != null and masonry.get_shader_parameter("construction_surfaces") is Texture2D
+		and masonry.get_shader_parameter("construction_normal") is Texture2D,
+		"the arcades, retaining walls and tile roofs carry their construction surfaces and normal map")
+	var gardens := street.find_children("xanadu_*", "MultiMeshInstance3D", false, false)
+	var garden_finish := (gardens[0] as MultiMeshInstance3D).material_override as ShaderMaterial if not gardens.is_empty() else null
+	_check(gardens.size() >= 3 and garden_finish != null and garden_finish.get_shader_parameter("leaf_spray") is Texture2D,
+		"the terraced gardens and squares carry their modeled tropical understory")
+	var araucarias := street.find_children("Mata_Araucaria_*", "MultiMeshInstance3D", false, false)
+	_check(araucarias.size() >= 4, "the hillside packages the modeled araucaria groves")
+	var stair_mural := street.get_node_or_null("MuralDaEscadaria") as MeshInstance3D
+	var mural_finish := stair_mural.get_active_material(0) as StandardMaterial3D if stair_mural != null else null
+	_check(mural_finish != null and mural_finish.albedo_texture != null,
+		"the stair wall carries its authored ceramic mural in the packaged scene")
+	var vines := street.find_children("climber_*", "MultiMeshInstance3D", false, false)
+	var vine_finish := (vines[0] as MultiMeshInstance3D).material_override as ShaderMaterial if not vines.is_empty() else null
+	_check(vines.size() >= 3 and vine_finish != null and vine_finish.get_shader_parameter("leaf_spray") is Texture2D,
+		"the three climbing gardens load their cutout foliage in the assembled scene")
 	_check(_car.is_on_floor() and _car.surface_name == "asfalto", "the Gol starts on the asphalt")
 	_check(_supported(street.get_node("StreetSupport")), "both lanes and sidewalks have continuous support")
 	_check(_blocked(street.get_node("StreetObjects"), 2.4, -1.6)
@@ -80,18 +104,67 @@ func _run() -> void:
 	rig.view = rig.View.COCKPIT
 	await _frames(3)
 	_check(rig.is_cockpit_view() and _car.get_node("Visuals/Body/Instruments").visible, "the fixed-light street supports the Gol cockpit")
+	var instruments := _car.get_node("Visuals/Body/Instruments")
+	var face := instruments.get_child(0) as MeshInstance3D
+	var dials := face.get_active_material(0) as ShaderMaterial
+	_check(dials.get_shader_parameter("dial_print") is Texture2D and float(dials.get_shader_parameter("rpm")) > 0,
+		"the cockpit renders its printed instrument scales and live tachometer")
+	var speed_needle := instruments.get_node("SpeedNeedle") as MeshInstance3D
+	var rev_needle := instruments.get_node("RevNeedle") as MeshInstance3D
+	var rev_angle := -deg_to_rad(139.0 + 262.0 * float(dials.get_shader_parameter("rpm")))
+	_check(speed_needle.mesh == rev_needle.mesh and instruments.has_node("InstrumentGlass")
+		and absf(angle_difference(rev_needle.rotation.z, rev_angle)) < 0.002,
+		"the mechanical needles align with the printed scale behind their acrylic cover")
+	var body := _car.get_node("Visuals/Body") as MeshInstance3D
+	for surface in body.mesh.get_surface_count():
+		var base := body.mesh.surface_get_material(surface)
+		if base.resource_name in ["Hatch1000_jacquard", "Hatch1000_control_ink"]:
+			var installed := body.get_active_material(surface) as ShaderMaterial
+			_check(installed != null and installed.shader == preload("res://assets/shaders/hatch_cabin_trim.gdshader")
+				and installed.get_shader_parameter("finish") == (base as StandardMaterial3D).albedo_texture
+				and bool(installed.get_shader_parameter("cutout_ink")) == (base.resource_name == "Hatch1000_control_ink"),
+				"the cabin lights the original fabric or printed controls through window apertures: " + base.resource_name)
+	var camera: Camera3D = rig.camera
+	var screen := camera.get_viewport().get_visible_rect().size
+	var in_frame := true
+	var glass_mount := Cockpit.mirror_mount().translated_local(Vector3.BACK * Cockpit.MIRROR_GLASS_DEPTH)
+	for x: float in [-0.5, 0.5]:
+		for y: float in [-0.5, 0.5]:
+			var corner := glass_mount * Vector3(x * Cockpit.MIRROR_GLASS_SIZE.x, y * Cockpit.MIRROR_GLASS_SIZE.y, 0)
+			var uv := camera.unproject_position(body.to_global(corner)) / screen
+			in_frame = in_frame and Rect2(0.02, 0.02, 0.96, 0.94).has_point(uv)
+	var hub: Vector3 = body.get_node("SteeringWheel").global_position
+	var hub_uv := camera.unproject_position(hub) / screen
+	_check(in_frame and hub_uv.y > 0.51 and hub_uv.y < 0.89, "the complete rear-view mirror and the steering wheel hub fit in the driving view")
+	_check(float(dials.get_shader_parameter("trip_metres")) > 100.0, "the trip drums include distance covered from outside the cabin")
+	Input.action_press("handbrake")
+	await _frames(4)
+	_check(dials.get_shader_parameter("parking_brake") == true, "the mechanical cluster lights its brake telltale while the handbrake is engaged")
+	Input.action_release("handbrake")
+	var overlay := hud.get_node("Overlay/Instruments")
+	_check(overlay._from_seat, "the seat view leaves gear and road information on the compact HUD")
+	Input.action_press("camera_back")
+	await _frames(4)
+	var shoulder := body.to_local(camera.global_position)
+	_check(rig.is_cockpit_view() and (camera.cull_mask & rig.PLAYER_MESH_LAYER) != 0
+		and shoulder.distance_to(Cockpit.DRIVER_EYE) < 0.32
+		and -camera.global_basis.z.dot(body.global_basis.z) > 0.90,
+		"looking back from the seat keeps the cabin visible and faces the rear window")
+	Input.action_release("camera_back")
+	await _frames(4)
+	_check(camera.global_position.distance_to(body.to_global(Cockpit.DRIVER_EYE)) < 0.04
+		and camera.global_basis.z.dot(body.global_basis.z) > 0.90,
+		"releasing the rear view returns to the driver's eye behind the wheel")
+	rig.view = rig.View.CHASE
+	await _frames(5)
+	_check(not overlay._from_seat and not instruments.visible, "leaving the seat restores the full external instruments")
 	_check(world.get_node("DrivingAudio").has_node("Radio"), "the Gol keeps its radio and recorded audio")
 
 	hud.set_paused(true)
-	hud.buttons.get_node("MainMenu").pressed.emit()
-	await scene_changed
-	var menu := current_scene
-	_check(root.gui_get_focus_owner() == menu.street_button and not paused, "the pause menu opens Labs with return to the street focused")
-	_check(ResourceLoader.exists(FIGUEIRAS) and menu.figueiras_button.visible, "the full district is available in Labs")
-	menu.street_button.pressed.emit()
-	await scene_changed
-	await _frames(6)
-	_check(current_scene.scene_file_path == STREET and not paused, "Labs reopen the playable street")
+	_check(root.gui_get_focus_owner() == hud.resume_button, "the pause menu focuses the resume action")
+	hud.resume_button.pressed.emit()
+	await _frames(2)
+	_check(current_scene == world and not paused, "resume returns to the same street session")
 	await FixtureAudio.drain(self)
 	print("Rua das Jabuticabeiras: %d checks, %d failures" % [_checks, _failures])
 	quit(int(_failures > 0))
@@ -101,11 +174,45 @@ func _check_graphics(world: Node, street: Node) -> void:
 	var settings := root.get_node("WaveSettings")
 	var sun := world.get_node("Sun") as DirectionalLight3D
 	var environment: Environment = world.get_node("WorldEnvironment").environment
+	var panorama := (environment.sky.sky_material as ShaderMaterial).get_shader_parameter("clouds") as Texture2D
 	var pavement: ShaderMaterial = street.get_node("Pavement_0_32").mesh.surface_get_material(0)
+	_check(panorama != null and panorama.resource_path.ends_with("ceu-diurno-da-serra.png")
+		and panorama == pavement.get_shader_parameter("street_sky"),
+		"the sky and wet road use the same daylight panorama")
+	var asphalt := pavement.get_shader_parameter("albedo_map") as Texture2D
+	_check(asphalt != null and asphalt.resource_path.ends_with("asfalto-brita-diurno.png")
+		and pavement.get_shader_parameter("normal_texture") is Texture2D,
+		"the asphalt packages its aggregate scan and relief")
+	var road_finishes := pavement.get_shader_parameter("road_finishes") as Texture2D
+	_check(road_finishes != null and road_finishes.resource_path.ends_with("materiais-da-pista.png")
+		and pavement.get_shader_parameter("has_road_finishes")
+		and pavement.get_shader_parameter("road_finishes_normal") is Texture2D,
+		"wear, trench repairs, concrete and gutter sediment share their finished atlas")
+	var body := world.get_node("PlayerCar/Visuals/Body") as MeshInstance3D
+	var wheel := world.get_node("PlayerCar/Visuals/RearRight/Wheel") as MeshInstance3D
+	_check(body.mesh.resource_path.ends_with("body_street.res") and wheel.mesh.resource_path.ends_with("wheel_street.res"),
+		"the street drives the detailed Gol body and wheels")
+	var enamel: ShaderMaterial
+	var glass: ShaderMaterial
+	for index in body.mesh.get_surface_count():
+		var material := body.get_active_material(index) as ShaderMaterial
+		if material != null and material.resource_name == "Hatch1000_paint":
+			enamel = material
+		elif material != null and material.resource_name == "Hatch1000_glass":
+			glass = material
+	_check(glass != null and glass.get_shader_parameter("cabin_panorama") == preload("res://assets/textures/hatch_1000/reflexo-interior.png")
+		and glass.get_shader_parameter("tempered_mark") == preload("res://assets/textures/hatch_1000/gravura-vidro.png"),
+		"the street glazing uses the baked cabin reflection and quarter-light etching")
+	var lens := world.get_node("ChaseCamera")
+	_check(enamel != null and enamel.get_shader_parameter("sky_panorama") == panorama
+		and enamel.get_shader_parameter("street_radiance") == preload("res://assets/textures/hatch_1000/reflexos-da-rua.jpg")
+		and enamel.get_shader_parameter("street_light_volume") == pavement.get_shader_parameter("street_light_volume")
+		and is_equal_approx(lens.base_fov, 67.0),
+		"the daylight car finish and closer driving lens are active on the street")
 	var surface_bake: Texture2D = pavement.get_shader_parameter("surface_bake")
 	_check(surface_bake != null and surface_bake.get_width() > 0, "the street packages its offline surface lighting")
 	var light_volume: Texture2D = pavement.get_shader_parameter("street_light_volume")
-	_check(surface_bake != null and surface_bake.get_height() > 1000 and light_volume != null
+	_check(surface_bake != null and surface_bake.get_height() >= 1600 and light_volume != null
 		and pavement.get_shader_parameter("has_ground_sun"),
 		"the shipped street carries the directional ground shadows and light volume")
 	var pooled := Layout.position_at(16.55, 2.88)
@@ -113,10 +220,9 @@ func _check_graphics(world: Node, street: Node) -> void:
 	_check(world._visual_road_wetness(pooled) > 0.70 and world._visual_road_wetness(dry) < 0.15,
 		"tire spray samples the packaged puddles rather than covering the whole road")
 	var sky := environment.sky.sky_material as ShaderMaterial
-	var panorama: Texture2D = sky.get_shader_parameter("valley")
+	var valley: Texture2D = sky.get_shader_parameter("valley")
 	var nursery: Texture2D = sky.get_shader_parameter("nursery_hills")
-	var clouds: Texture2D = sky.get_shader_parameter("clouds")
-	_check(panorama != null and nursery != null and clouds != null, "the street packages both horizons and the late-afternoon sky")
+	_check(valley != null and nursery != null and panorama != null, "the street packages both horizons and the daylight sky")
 
 	settings.set_graphics_preset("economy")
 	_check(not sun.shadow_enabled and pavement.get_shader_parameter("use_baked_shadow")

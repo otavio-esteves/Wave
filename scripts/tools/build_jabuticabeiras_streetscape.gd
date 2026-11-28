@@ -98,7 +98,7 @@ func _install_bike_materials() -> void:
 	var colors := {
 		"bike_paint": Color("507b6e"), "bike_fender": Color("688d81"),
 		"bike_rubber": Color("393937"), "bike_chrome": Color("8f9694"),
-		"basket_rust": Color("8c6744"), "shelter_board": Color("495e66"),
+		"basket_rust": Color("8c6744"),
 	}
 	for name: String in colors:
 		var finish := StandardMaterial3D.new()
@@ -131,75 +131,68 @@ func _bike_box(center: Vector3, size: Vector3, material: String) -> void:
 
 
 func _shelter() -> void:
-	var station := 70.78
-	var offset := Layout.half_width(station) + 2.24
+	var station := 71.36
+	var offset := Layout.half_width(station) + 2.40
 	var yaw: float = _street.rotation_for_cross(station) - PI * 0.5
 	_frame = Transform3D(Basis(Vector3.UP, yaw), _site(station, offset))
 	_masonry.begin(_frame)
-	var iron := Color("566f69")
-	var zinc := Color("8c9292")
-	var base := Color("8d8b7b")
-	var oak := Color("957458")
-	_masonry.box(Vector3(0.0, 0.06, 0.0), Vector3(3.48, 0.19, 1.42), M.STONE, base)
-	for x: float in [-1.50, 1.50]:
-		var post := Vector3(x, 0.0, -0.52)
-		_masonry.box(post + Vector3.UP * 1.21, Vector3(0.10, 2.38, 0.109), M.METAL, iron)
-		var edge := Vector3(x, 0.0, 0.59)
-		_beam(post + Vector3.UP * 2.42, edge + Vector3.UP * 2.23, 0.041, "awning_metal")
-		_beam(post + Vector3.UP * 1.76, edge + Vector3.UP * 2.24, 0.026, "awning_metal")
-		_masonry.box(post + Vector3.UP * 0.151, Vector3(0.222, 0.21, 0.273), M.STONE, base)
-		_street.add_collision(_frame * (post + Vector3.UP * 0.97), Vector3(0.14, 1.98, 0.15), yaw)
-	var half := 1.71
-	var forward := 0.75
-	var rear := -0.71
-	for panel in 12:
-		var left := -half + panel * half * 2.0 / 12.0
-		var right := left + half * 2.0 / 12.0
-		var shade := zinc.darkened(0.026 * (panel % 3))
-		_masonry.quad(Vector3(left, 2.23, forward), Vector3(right, 2.23, forward),
-			Vector3(right, 2.49, rear), Vector3(left, 2.49, rear), M.METAL, shade)
-		_beam(Vector3(left, 2.25, forward), Vector3(left, 2.51, rear), 0.0135, "zinc")
-	_masonry.box(Vector3(0.0, 2.214, forward), Vector3(half * 2.0 + 0.11, 0.077, 0.080), M.METAL, iron)
-	_masonry.box(Vector3(0.0, 2.457, rear), Vector3(half * 2.0 + 0.11, 0.075, 0.086), M.METAL, iron)
-	_glazed_panels(iron)
-	for index in 5:
-		var z := -0.38 + index * 0.092
-		_masonry.box(Vector3(0.0, 0.53, z), Vector3(2.54, 0.052, 0.073), M.WOOD, oak)
-	for x: float in [-1.09, 1.09]:
-		_masonry.box(Vector3(x, 0.322, -0.22), Vector3(0.082, 0.391, 0.431), M.METAL, iron)
-		_masonry.box(Vector3(x, 0.74, -0.26), Vector3(0.049, 0.039, 0.341), M.METAL, iron)
-	_masonry.box(Vector3(1.09, 1.53, -0.405), Vector3(0.52, 0.71, 0.072), M.METAL, Color("3e5452"))
-	_masonry.box(Vector3(1.09, 1.53, -0.36), Vector3(0.46, 0.61, 0.017), M.PLASTER, Color("d5c7ac"))
-	for row in 5:
-		_masonry.box(Vector3(1.09, 1.69 - row * 0.074, -0.344), Vector3(0.31, 0.014, 0.009), M.WOOD, Color("7d7867"))
-	_masonry.box(Vector3(-0.56, 2.21, -0.41), Vector3(0.53, 0.068, 0.11), M.LIGHT, Color("d8cba7"))
-	_street.add_lamp(_frame * Vector3(-0.56, 2.10, -0.36), 2.85, 0.78, 0.47)
-	var sign := Vector3(-1.85, 1.98, 0.38)
-	_beam(Vector3(sign.x, 0.0, sign.z), sign + Vector3.UP * 0.15, 0.032, "armature")
-	_street.add_box(_frame * sign, Vector3(0.39, 0.29, 0.051), "shelter_board", false, yaw)
-	_street.lettering("CIRCULAR", _frame * (sign + Vector3.BACK * 0.035), yaw, 0.00156, Color("f1e6ca"), true)
+	var iron := Color("4b6260")
+	var concrete := Color("b3aa94")
+	var basalt := Color("8b8e80")
+	var oak := Color("977355")
+	_masonry.eased_box(Vector3(0.0, 0.045, 0.01), Vector3(4.77, 0.17, 1.94), 0.037, M.RUBBLE, basalt)
+	_masonry.eased_box(Vector3(0.0, 0.122, 0.08), Vector3(4.75, 0.092, 1.93), 0.019, M.STONE, concrete)
+	_masonry.eased_box(Vector3(0.0, 0.49, -0.77), Vector3(4.32, 0.73, 0.29), 0.041, M.RUBBLE, basalt)
+	_masonry.eased_box(Vector3(0.0, 0.86, -0.765), Vector3(4.38, 0.095, 0.37), 0.019, M.STONE, concrete)
+	for x: float in [-2.12, 2.12]:
+		var pier := Vector3(x, 1.348, -0.69)
+		_masonry.eased_box(pier, Vector3(0.36, 2.43, 0.31), 0.046, M.WORN_LIME, concrete)
+		_masonry.eased_box(pier + Vector3.DOWN * 1.05, Vector3(0.48, 0.34, 0.42), 0.034, M.RUBBLE, basalt)
+		_street.add_collision(_frame * pier, Vector3(0.38, 2.44, 0.33), yaw)
+		_beam(Vector3(x, 2.53, -0.67), Vector3(x, 2.75, 0.91), 0.067, "awning_metal")
+		_beam(Vector3(x, 1.90, -0.60), Vector3(x, 2.68, 0.55), 0.032, "awning_metal")
+		var planting := _frame * Vector3(x * 1.21, 0.13, -0.12)
+		_street.planter(planting, 1.38, yaw + x * 0.72)
+		_street.xanadu(planting + Vector3.UP * 0.59, 1.16, yaw)
+	for blade in 24:
+		var x := -1.94 + blade * 0.165
+		_masonry.eased_box(Vector3(x, 1.65, -0.78), Vector3(0.076, 1.56, 0.127), 0.014,
+			M.PAINTED_JOINERY, iron.lightened((blade % 4) * 0.034))
+	for bar: float in [0.94, 2.37]:
+		_masonry.box(Vector3(0.0, bar, -0.77), Vector3(4.04, 0.101, 0.139), M.PAINTED_JOINERY, iron)
+	_shelter_roof(concrete, iron)
+	for slat in 5:
+		_masonry.eased_box(Vector3(0.0, 0.61, -0.48 + slat * 0.094), Vector3(3.13, 0.061, 0.081), 0.014, M.WOOD, oak)
+	for leg: float in [-1.29, 1.29]:
+		_masonry.eased_box(Vector3(leg, 0.366, -0.30), Vector3(0.155, 0.45, 0.443), 0.021, M.METAL, iron)
+	for site: Vector3 in [Vector3(-1.38, 2.52, -0.16), Vector3(1.38, 2.52, -0.16)]:
+		_masonry.box(site, Vector3(0.31, 0.063, 0.109), M.LIGHT, Color("efdaaa"))
+		_street.add_lamp(_frame * site, 2.89, 0.71, 0.47)
+	var sign := Vector3(0.0, 2.717, 1.019)
+	_masonry.eased_box(sign, Vector3(1.36, 0.255, 0.091), 0.012, M.FASCIA, Color("405d55"))
+	_street.lettering("CIRCULAR", _frame * (sign + Vector3.BACK * 0.052), yaw, 0.00375, Color("f1e6ca"), true)
 
 
-func _glazed_panels(iron: Color) -> void:
-	var glass := StandardMaterial3D.new()
-	glass.resource_name = "VidroAbrigo"
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(0.55, 0.71, 0.68, 0.26)
-	glass.roughness = 0.36
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var sheet := QuadMesh.new()
-	sheet.size = Vector2(2.91, 1.46)
-	sheet.material = glass
-	var window := MeshInstance3D.new()
-	window.name = "VidroAbrigo"
-	window.mesh = sheet
-	window.transform = Transform3D(_frame.basis, _frame * Vector3(0, 1.39, -0.51))
-	window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	window.visibility_range_end = 62.0
-	_street.scene_root.add_child(window)
-	for y: float in [0.658, 1.375, 2.124]:
-		_masonry.box(Vector3(0.0, y, -0.50), Vector3(3.03, 0.033 if y != 1.375 else 0.023, 0.066), M.METAL, iron)
-	_masonry.box(Vector3(0.0, 1.39, -0.509), Vector3(0.034, 1.51, 0.074), M.METAL, iron)
+func _shelter_roof(concrete: Color, iron: Color) -> void:
+	var half := 2.44
+	for panel in 9:
+		var start := panel / 9.0
+		var end := (panel + 1.0) / 9.0
+		var near := _canopy_point(start)
+		var far := _canopy_point(end)
+		var left := Vector3.LEFT * half
+		_masonry.quad(near + left, near - left, far - left, far + left, M.WORN_LIME, concrete)
+		var underside := Vector3.DOWN * 0.101
+		_masonry.quad(near - left + underside, near + left + underside, far + left + underside, far - left + underside,
+			M.PAINTED_JOINERY, iron.darkened(0.09), 0.72)
+		_masonry.quad(near + left + underside, near + left, far + left, far + left + underside, M.STONE, concrete)
+		_masonry.quad(near - left, near - left + underside, far - left + underside, far - left, M.STONE, concrete)
+	var lip := _canopy_point(0.0) + Vector3.DOWN * 0.036
+	_masonry.eased_box(lip, Vector3(half * 2.0 + 0.05, 0.126, 0.16), 0.023, M.METAL, iron)
+
+
+func _canopy_point(t: float) -> Vector3:
+	return Vector3(0.0, lerpf(2.73, 2.54, t) + 0.26 * sin(t * PI), lerpf(1.03, -0.93, t))
 
 
 func _site(station: float, offset: float) -> Vector3:

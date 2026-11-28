@@ -8,7 +8,12 @@ uniform sampler2D finishes : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform sampler2D weathering : filter_linear_mipmap, repeat_enable;
 uniform sampler2D street_sky : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D shop_finishes : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D opposite_frontage : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D construction_surfaces : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D construction_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 atlas_tile;
+uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
 uniform bool material_detail = true;
 uniform bool use_baked_shadow = false;
 uniform bool has_weathering = false;
@@ -24,6 +29,32 @@ void vertex() {
 		vec3 normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 		vertex_field = street_light_at_nearest_slice(site + normal * 0.42);
 	}
+}
+
+vec3 trim_sample(vec2 uv, vec2 quadrant) {
+	vec2 tile_size = vec2(0.485, 0.481);
+	return textureGrad(shop_finishes, quadrant * 0.5 + vec2(0.007, 0.009) + fract(uv) * tile_size,
+		dFdx(uv) * tile_size, dFdy(uv) * tile_size).rgb;
+}
+
+vec3 window_reflection(vec3 ray, vec3 outward, vec3 sky) {
+	// Project the reflected ray across the street onto a row of distant facades.
+	// Details move across the pane as the car passes, with the sky above the roofs.
+	float incidence = max(dot(ray, outward), 0.20);
+	vec3 opposite = site + ray * (10.5 / incidence);
+	float run = -opposite.z / 7.8;
+	float floor_height = 0.40 + clamp(-opposite.z, 0.0, 156.0) * 0.025;
+	float level = (opposite.y - floor_height) / 6.3;
+	float roof = 0.89 + 0.07 * sin(floor(run) * 2.14);
+	float fader = smoothstep(roof - 0.04, roof + 0.10, level);
+	vec3 neighbor = vec3(0.24, 0.28, 0.29);
+	if (material_detail && fader < 0.999 && abs(outward.x) > 0.32) {
+		float bay = mod(floor(run) * 3.0 + step(0.0, outward.x), 4.0);
+		vec2 frame = vec2((bay + 0.045 + fract(run) * 0.91) * 0.25, clamp(1.0 - level, 0.016, 0.984));
+		vec3 wall = textureLod(opposite_frontage, frame, 3.0).rgb;
+		neighbor = mix(neighbor, wall * vec3(0.67, 0.72, 0.78), 0.68) * smoothstep(-0.76, -0.10, level);
+	}
+	return mix(neighbor, sky, fader);
 }
 
 void fragment() {
@@ -75,25 +106,102 @@ void fragment() {
 		METALLIC = 0.12;
 		SPECULAR = 0.44;
 		base = mix(base, vec3(0.24, 0.28, 0.30), 0.17) * (0.94 + 0.055 * sin(UV.y * 115.0));
-	} else if (kind < 7.5) {
+	} else if (kind < 7.5 || (kind > 8.5 && kind < 9.5)) {
 		float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		float fresnel = (1.0 - facing) * (1.0 - facing);
-		vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
-		vec3 reflection = vec3(0.21, 0.28, 0.37);
+		float fresnel = pow(1.0 - facing, 2.6);
+		mat3 camera_to_world = mat3(INV_VIEW_MATRIX);
+		vec3 ray = camera_to_world * reflect(-VIEW, NORMAL);
+		vec3 sky = vec3(0.33, 0.41, 0.54);
 		if (material_detail) {
-			reflection = textureLod(street_sky, street_cloud_uv(ray), 3.4).rgb * vec3(0.56, 0.72, 1.05);
+			sky = street_cloud_color(street_sky, ray, 2.45) * vec3(0.81, 0.90, 1.01);
 		}
-		float skyline = smoothstep(-0.11, 0.51 + 0.07 * sin(ray.x * 11.0), ray.y);
-		float curtain = 0.88 + 0.12 * sin(UV.x * 68.0 + sin(UV.x * 17.0));
-		EMISSION = base * occlusion * curtain * 0.49 + reflection * skyline * (0.17 + fresnel * 0.31);
-		ROUGHNESS = 0.24;
-		SPECULAR = 0.46;
-		base *= 0.51;
-	} else {
+		vec3 reflection = window_reflection(ray, camera_to_world * NORMAL, sky);
+		float value = dot(base, vec3(0.27, 0.60, 0.13));
+		vec3 interior = mix(vec3(value), base, 0.54) * 0.25;
+		if (kind > 8.5) {
+			vec2 through_glass = vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL)) * (0.044 / max(facing, 0.28));
+			vec3 curtain = trim_sample(UV * vec2(0.73, 0.63) + through_glass, vec2(1.0, 0.0));
+			interior = curtain * mix(vec3(0.32, 0.34, 0.33), base * 0.68, 0.61);
+		}
+		EMISSION = interior * occlusion * (1.0 - 0.68 * fresnel) + reflection * (0.21 + fresnel * 0.51);
+		ROUGHNESS = 0.19;
+		SPECULAR = 0.48;
+		base = mix(vec3(value), base, 0.35) * 0.25;
+	} else if (kind < 8.5) {
 		EMISSION = base * 1.62;
 		ROUGHNESS = 0.49;
+	} else if (kind < 10.5) {
+		vec3 enamel = trim_sample(UV * vec2(0.58, 1.05), vec2(0.0));
+		float stain = dot(enamel, vec3(0.28, 0.62, 0.10));
+		base = mix(base * (0.47 + 0.99 * stain), enamel * (0.59 + base * 0.42), 0.37);
+		ROUGHNESS = 0.51 + 0.19 * (1.0 - stain);
+		METALLIC = 0.16;
+		SPECULAR = 0.42;
+	} else if (kind < 11.5) {
+		vec3 timber = trim_sample(UV * vec2(0.72, 1.12), vec2(1.0));
+		base *= 0.66 + dot(timber, vec3(0.35, 0.56, 0.09)) * 0.72;
+		ROUGHNESS = 0.67;
+		SPECULAR = 0.28;
+	} else if (kind < 15.5) {
+		float surface = round(kind) - 12.0;
+		vec2 quadrant = vec2(mod(surface, 2.0), floor(surface * 0.5));
+		vec2 size = vec2(0.485, 0.481);
+		vec2 address = quadrant * 0.5 + vec2(0.007, 0.009) + fract(UV) * size;
+		vec2 dx = dFdx(UV) * size;
+		vec2 dy = dFdy(UV) * size;
+		vec3 color = textureGrad(construction_surfaces, address, dx, dy).rgb;
+		float luminance = dot(color, vec3(0.28, 0.60, 0.12));
+		float mineral = surface < 0.5 || surface > 2.5 ? 0.74 : 0.30;
+		base = mix(vec3(luminance), color, mineral) * mix(base, vec3(1.0), 0.31);
+		float damp = (1.0 - smoothstep(0.04, 0.91, COLOR.a * 8.0 - 0.40)) * (1.0 - luminance);
+		base *= 1.0 - 0.18 * damp;
+		if (has_weathering && surface < 1.5) {
+			float vertical = 1.0 - abs((mat3(INV_VIEW_MATRIX) * NORMAL).y);
+			vec2 drift_uv = vec2(site.x * 0.57 + site.z * 0.82, site.y) * vec2(0.163, 0.223);
+			vec4 deposit = texture(weathering, drift_uv);
+			float washed = deposit.r * vertical * (0.17 + 0.61 * damp);
+			float chalk = max(deposit.g - 0.37, 0.0) * vertical * (0.52 + damp * 0.49);
+			float bloom = smoothstep(0.31, 0.87, deposit.b) * damp;
+			base *= mix(vec3(1.0), vec3(0.69, 0.65, 0.57), washed);
+			base = mix(base, base * 0.75 + vec3(0.16, 0.147, 0.119), chalk * 0.63);
+			base = mix(base, base * vec3(0.62, 0.71, 0.61), bloom * (surface < 0.5 ? 0.63 : 0.37));
+		}
+		ROUGHNESS = (surface > 1.5 && surface < 2.5 ? 0.61 : 0.92) - 0.14 * damp;
+		SPECULAR = 0.30;
+		if (material_detail) {
+			NORMAL_MAP = textureGrad(construction_normal, address, dx, dy).rgb;
+			NORMAL_MAP_DEPTH = surface < 0.5 ? 0.86 : 0.54;
+		}
+	} else if (kind < 16.5) {
+		vec2 cell = floor(UV);
+		vec2 local = fract(UV);
+		vec2 edge = min(local, 1.0 - local);
+		float width = min(max(fwidth(UV.x), fwidth(UV.y)), 0.11);
+		float mortar = 1.0 - smoothstep(0.022, 0.048 + width * 0.65, min(edge.x, edge.y));
+		float contrast = 1.0 - smoothstep(0.22, 0.76, length(fwidth(UV)));
+		float glaze = 0.90 + 0.20 * fract(sin(dot(cell, vec2(27.41, 54.09))) * 1329.27);
+		float wear = has_weathering ? texture(weathering, UV * 0.091 + vec2(0.13, 0.37)).a : 0.0;
+		vec3 ceramic = base * (mix(1.0, glaze, contrast) - wear * 0.14);
+		base = mix(ceramic, vec3(0.29, 0.257, 0.21), mortar * contrast * 0.78);
+		ROUGHNESS = 0.46 + 0.43 * mortar * contrast + 0.08 * wear;
+		SPECULAR = 0.37;
+	} else if (kind < 17.5) {
+		vec4 weather = has_weathering ? texture(weathering, site.xz * vec2(0.19, 0.24)) : vec4(0.0);
+		float seam = min(abs(fract(site.x * 0.39 + 0.5) - 0.5), abs(fract(site.z * 0.47) - 0.5));
+		float joint = 1.0 - smoothstep(0.003, 0.018 + fwidth(seam), seam);
+		float oil = smoothstep(0.31, 0.76, weather.b) * (0.54 + 0.40 * weather.a);
+		base *= (0.91 + 0.22 * weather.r) * (1.0 - 0.28 * joint);
+		base = mix(base, base * vec3(0.45, 0.42, 0.35), oil * 0.60);
+		ROUGHNESS = 0.77 - oil * 0.34 + joint * 0.14;
+		SPECULAR = 0.28 + oil * 0.13;
+	} else {
+		float rind = has_weathering ? texture(weathering, (UV + site.xz) * 0.43).r : 0.3;
+		base *= 0.91 + 0.13 * rind;
+		EMISSION = base * vec3(0.064, 0.039, 0.016);
+		ROUGHNESS = 0.54 + rind * 0.19;
+		SPECULAR = 0.36;
 	}
-	if (has_street_light && kind < 7.5) {
+	if (has_street_light && (kind < 7.5 || kind > 8.5)) {
 		vec3 outward = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
 		vec4 field = vertex_field;
 		vec3 bent = vec3(0.0, 0.56, 0.0);
@@ -106,16 +214,16 @@ void fragment() {
 		}
 		float orientation = clamp(0.71 + dot(outward, bent) * 0.66, 0.38, 1.0);
 		float sky = clamp(field.r * orientation + field.b * 0.19, 0.0, 1.0);
-		occlusion *= mix(0.61, 1.0, sky);
-		base *= mix(vec3(0.78, 0.81, 0.85), vec3(1.0), sky);
+		occlusion *= mix(0.73, 1.0, sky);
+		base *= mix(vec3(0.83, 0.86, 0.91), vec3(1.0), sky);
 		if (use_baked_shadow) {
-			float face = max(dot(outward, normalize(vec3(-0.69, 0.24, -0.68))), 0.0);
-			base *= mix(1.0, 0.56, (1.0 - field.a) * face);
+			float face = smoothstep(0.03, 0.60, dot(outward, sun_direction));
+			base *= mix(vec3(1.0), vec3(0.50, 0.61, 0.80), (1.0 - field.a) * face);
 		}
-		EMISSION += base * (vec3(0.13, 0.22, 0.35) * sky * 0.21
+		EMISSION += base * (vec3(0.12, 0.21, 0.35) * sky * 0.29
 			+ vec3(0.30, 0.18, 0.09) * field.b
-			+ vec3(0.93, 0.48, 0.22) * field.g * 0.45);
+			+ vec3(0.93, 0.48, 0.22) * field.g * 0.19);
 	}
-	ALBEDO = base * mix(0.62, 1.0, occlusion);
+	ALBEDO = base * mix(0.72, 1.0, occlusion);
 	AO = occlusion;
 }

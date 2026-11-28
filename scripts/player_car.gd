@@ -11,6 +11,8 @@ const ArcadeDrift = preload("res://scripts/vehicle/arcade_drift.gd")
 const RoadChassis = preload("res://scripts/vehicle/road_chassis.gd")
 const RoadContacts = preload("res://scripts/vehicle/road_contacts.gd")
 const ROAD_COLLISION = preload("res://assets/models/hatch_1000/road_collision.tres")
+# Visual lock of the two-spoke wheel at the rack's nominal 32-degree travel.
+const HANDWHEEL_RATIO := 270.0 / 32.0
 const ROAD_GRAVITY := 9.81
 @export var simulation_handling := false
 @export var road_car_tuning := false
@@ -720,7 +722,7 @@ func _update_visuals(delta: float) -> void:
 			target_y = clampf(to_local(_contacts[index].position).y + wheel_radius, resting_y - suspension_travel, resting_y + suspension_travel)
 		pivot.position.y = lerpf(pivot.position.y, target_y, visual_response)
 	if _steering_wheel != null:
-		_steering_wheel.basis = Basis(Vector3.BACK.rotated(Vector3.RIGHT, -0.29), steering_angle * 4.5)
+		_steering_wheel.basis = Basis(Vector3.BACK.rotated(Vector3.RIGHT, -0.29), clampf(steering_angle * HANDWHEEL_RATIO, -1.5 * PI, 1.5 * PI))
 	var brake_dive := clampf(_longitudinal_acceleration * 0.0090, -0.084, 0.062)
 	var corner_roll := clampf(_lateral_acceleration * 0.0092, -0.098, 0.098)
 	if _road != null:

@@ -1,15 +1,18 @@
 extends RefCounted
 
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
+const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
+const ShopInteriors = preload("res://scripts/tools/build_jabuticabeiras_shop_interiors.gd")
 const M = Masonry.Finish
 const BAKERY_INTERIOR = preload("res://assets/textures/jabuticabeiras/interior-padaria.png")
 const SHOP_GLASS = preload("res://assets/shaders/jabuticabeiras/shop_glass.gdshader")
-const SKY = preload("res://assets/textures/jabuticabeiras/ceu-apos-garoa.png")
+const SKY = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
+const BAKERY_LETTERING = preload("res://assets/fonts/jabuticabeiras/DejaVuSerif-Bold.ttf")
 
-enum Facade { BAKERY, WORKSHOP, GARAGE, HARDWARE, OLIVE, IVORY, BRICK, BLUE }
+enum Facade { BAKERY, WORKSHOP, GARAGE, HARDWARE, OLIVE, IVORY, BRICK, BLUE, MARKET }
 
-const WALL := ["d7c5a5", "9b9b8b", "a1aaa8", "a78c78", "a0a383", "dfcbb0", "b18c7c", "91a8b0"]
-const JOINERY := ["33504a", "394746", "435155", "5e4d3f", "3d5042", "695042", "483d35", "3a4d5b"]
+const WALL := ["d7c5a5", "a3907f", "b5a38e", "a78c78", "8d9979", "dfcbb0", "b18c7c", "779eac", "dcb47b"]
+const JOINERY := ["33504a", "394746", "435155", "5e4d3f", "3d5042", "695042", "483d35", "3a4d5b", "863c32"]
 const LIGHT_INK := Color("f2e1b5")
 const BLACK_STEEL := Color("353f41")
 const STONE := Color("969089")
@@ -18,6 +21,8 @@ const LIGHT := Color("ffd092")
 
 var _street
 var _mass: Masonry
+var _architecture: Architecture
+var _interiors: ShopInteriors
 var _shop_glass := ShaderMaterial.new()
 var _shop_back := StandardMaterial3D.new()
 
@@ -25,10 +30,13 @@ var _shop_back := StandardMaterial3D.new()
 func _init(street, masonry: Masonry) -> void:
 	_street = street
 	_mass = masonry
+	_architecture = Architecture.new(street, masonry)
+	_interiors = ShopInteriors.new(street, masonry)
 	_shop_glass.shader = SHOP_GLASS
 	_shop_glass.set_shader_parameter("sky_panorama", SKY)
+	_shop_glass.set_shader_parameter("opposite_frontage", Masonry.FRONTAGE_REFLECTION)
 	_shop_back.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_shop_back.albedo_color = Color("bda182")
+	_shop_back.albedo_color = Color("988774")
 	_shop_back.albedo_texture = BAKERY_INTERIOR
 	_shop_back.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
@@ -39,8 +47,8 @@ func add(origin: Vector3, width: float, height: float, depth: float, yaw: float,
 	var pattern := floori(float(number) / 6.0) + (number % 2) * 3
 	var wall := Color(WALL[facade])
 	var joinery := Color(JOINERY[facade])
-	var finish := M.BRICK if facade == Facade.BRICK else M.PLASTER
-	var store := facade in [Facade.BAKERY, Facade.WORKSHOP, Facade.HARDWARE]
+	var finish := M.BRICK if facade == Facade.BRICK else M.WORN_LIME
+	var store := facade in [Facade.BAKERY, Facade.WORKSHOP, Facade.HARDWARE, Facade.MARKET]
 	_shell(frame, width, height, depth, finish, wall)
 	if facade == Facade.BAKERY:
 		_bakery(frame, width, height, wall, joinery)
@@ -48,15 +56,29 @@ func add(origin: Vector3, width: float, height: float, depth: float, yaw: float,
 		_workshop(frame, width, height, wall, joinery)
 	elif facade == Facade.HARDWARE and height >= 4.0:
 		_hardware(frame, width, height, wall, joinery)
+	elif facade == Facade.MARKET:
+		_market(frame, width, height, wall, joinery)
 	else:
 		_residence(frame, width, height, finish, wall, joinery, facade, number, pattern)
 	if pitched or facade in [Facade.BAKERY, Facade.HARDWARE]:
 		_roof(width, height, depth, wall, joinery, pattern, store)
 	else:
 		_parapet(frame, width, height, depth, wall, joinery, pattern)
+	if facade == Facade.BAKERY:
+		_architecture.street_gable(-width * 0.053, width * 0.81, height, 0.89, 3.9, 1.73,
+			Color("dfcda8"), Color("d3c3a7"))
+	elif facade == Facade.WORKSHOP:
+		_workshop_roof(width, height, wall, joinery)
+	elif number in [14, 44, 62, 80, 87, 104, 118]:
+		_architecture.street_gable(width * 0.08, width * 0.71, height - 0.05, 0.84, 3.7,
+			1.45 + width * 0.031, wall, Color("b9b09c"))
 	_side_openings(frame, width, height, depth, wall, joinery, store, pattern)
+	if number == 33:
+		_stair_mural(frame, width, depth)
 	if pitched and pattern % 3 == 1:
 		_downspout(frame, width * (0.463 if pattern % 2 == 0 else -0.463), height, joinery)
+	if not store:
+		_yard_details(frame, width, height, depth, wall, joinery, number)
 
 
 func finish(parent: Node3D) -> void:
@@ -75,8 +97,12 @@ func _shell(frame: Transform3D, width: float, height: float, depth: float, finis
 		Vector3(width - 0.025, height + 0.40, depth - 0.52), frame.basis.get_euler().y)
 
 
-func _front(width: float, height: float, openings: Array[Rect2], finish: int, tone: Color, depth := 0.0) -> void:
+func _front(width: float, height: float, openings: Array[Rect2], finish: int, tone: Color, depth := 0.0,
+		plinth_height := 0.0) -> void:
 	var solid: Array[Rect2] = [Rect2(-width * 0.5, -0.56, width, height + 0.56)]
+	if plinth_height > 0.0:
+		solid = [Rect2(-width * 0.5, -0.56, width, plinth_height + 0.56),
+			Rect2(-width * 0.5, plinth_height, width, height - plinth_height)]
 	for opening in openings:
 		var remainder: Array[Rect2] = []
 		for piece in solid:
@@ -94,24 +120,29 @@ func _front(width: float, height: float, openings: Array[Rect2], finish: int, to
 					remainder.append(strip)
 		solid = remainder
 	for piece in solid:
+		var footing := plinth_height > 0.0 and piece.end.y <= plinth_height + 0.001
+		var material := M.RUBBLE if footing else finish
+		var color := Color("909081") if footing else tone
 		_mass.box(Vector3(piece.get_center().x, piece.get_center().y, depth - 0.13),
-			Vector3(piece.size.x, piece.size.y, 0.26), finish, tone)
+			Vector3(piece.size.x, piece.size.y, 0.30 if footing else 0.26), material, color)
 
 
-func _window(opening: Rect2, trim: Color, pane: Color, arch := 0.0, shutter := false) -> void:
+func _window(opening: Rect2, trim: Color, pane: Color, arch := 0.0, shutter := false, curtains := false) -> void:
 	var left := opening.position.x
 	var right := opening.end.x
 	var bottom := opening.position.y
 	var top := opening.end.y
 	var center := opening.get_center()
 	var inset := -0.245
-	_mass.box(Vector3(center.x, center.y, inset), Vector3(opening.size.x, opening.size.y, 0.055), M.GLASS, pane, 0.56)
+	var glazing := M.CURTAIN_GLASS if curtains else M.GLASS
+	_mass.box(Vector3(center.x, center.y, inset), Vector3(opening.size.x, opening.size.y, 0.055), glazing, pane, 0.61)
 	for x: float in [left + 0.025, right - 0.025]:
 		_mass.box(Vector3(x, center.y, -0.10), Vector3(0.066, opening.size.y, 0.27), M.WOOD, trim, 0.65)
 	for y: float in [bottom + 0.025, top - arch, bottom + opening.size.y * 0.56]:
 		_mass.box(Vector3(center.x, y, -0.13), Vector3(opening.size.x, 0.061, 0.15), M.WOOD, trim)
 	_mass.box(Vector3(center.x, center.y, -0.15), Vector3(0.055, opening.size.y - 0.09, 0.14), M.WOOD, trim)
-	_mass.box(Vector3(center.x, bottom - 0.029, 0.082), Vector3(opening.size.x + 0.19, 0.091, 0.39), M.STONE, MORTAR)
+	_mass.eased_box(Vector3(center.x, bottom - 0.029, 0.082), Vector3(opening.size.x + 0.19, 0.091, 0.39),
+		0.017, M.STONE, MORTAR)
 	if shutter:
 		for direction: float in [-1.0, 1.0]:
 			var x := center.x + direction * (opening.size.x * 0.5 + 0.158)
@@ -147,9 +178,9 @@ func _bakery(frame: Transform3D, width: float, height: float, wall: Color, green
 	var door := Rect2(width * 0.235, 0.12, width * 0.172, 2.62)
 	var upper_left := Rect2(-width * 0.36, height - 2.39, width * 0.26, 1.67)
 	var upper_right := Rect2(width * 0.095, height - 2.39, width * 0.26, 1.67)
-	_front(width, height, [display, door, upper_left, upper_right], M.PLASTER, wall)
-	_window(upper_left, green, Color("a77b58"), 0.29, true)
-	_window(upper_right, green, Color("6a7569"), 0.29, true)
+	_front(width, height, [display, door, upper_left, upper_right], M.WORN_LIME, wall, 0.0, 0.71)
+	_window(upper_left, green, Color("b68d68"), 0.29, true, true)
+	_window(upper_right, green, Color("839189"), 0.29, true, true)
 	_arch(upper_left, 0.33, wall, MORTAR, M.PLASTER)
 	_arch(upper_right, 0.33, wall, MORTAR, M.PLASTER)
 	_arch(display, 0.39, wall, MORTAR, M.PLASTER)
@@ -157,12 +188,14 @@ func _bakery(frame: Transform3D, width: float, height: float, wall: Color, green
 	_arch(door, 0.29, wall, MORTAR, M.PLASTER)
 	_threshold(door.get_center().x, door.size.x + 0.24, 0.115)
 	_mass.box(Vector3(display.get_center().x, 0.35, 0.070), Vector3(display.size.x + 0.15, 0.66, 0.25), M.CERAMIC, green)
-	_mass.box(Vector3(display.get_center().x, 0.685, 0.156), Vector3(display.size.x + 0.19, 0.09, 0.44), M.STONE, MORTAR)
+	_mass.eased_box(Vector3(display.get_center().x, 0.685, 0.156), Vector3(display.size.x + 0.19, 0.09, 0.44),
+		0.016, M.STONE, MORTAR)
 	_display(frame, display, green)
-	_balcony(width, height - 2.62, width * 0.80, green, 0.93)
-	_bakery_awning(frame, width * 0.91, green)
-	_sign(frame, "PADARIA IPÊ", Vector3(0, 3.55, 0.091), width * 0.77, green, 0.0075)
-	_blade_sign(frame, Vector3(width * 0.405, 3.66, 1.57), "PÃO\n& CAFÉ", green)
+	_architecture.arcade(frame, width * 0.84, 1.97, 0.12, 3.24, 3, Color("cdba93"), MORTAR, true)
+	_architecture.iron_balcony(frame, 0.0, height - 2.70, width * 0.81, 1.73, green, false)
+	_bakery_sign(frame, width, green, 1.95)
+	_blade_sign(frame, Vector3(width * 0.405, 3.71, 2.01), "PÃO\n& CAFÉ", green)
+	_coffee_terrace(frame, width, green)
 	for x: float in [-width * 0.465, width * 0.189, width * 0.465]:
 		_mass.box(Vector3(x, 1.52, 0.097), Vector3(0.19, 2.92, 0.31), M.CERAMIC, green)
 	_mass.box(Vector3(0, 0.10, 0.64), Vector3(width * 0.94, 0.12, 1.29), M.CERAMIC, MORTAR, 0.83)
@@ -172,40 +205,75 @@ func _bakery(frame: Transform3D, width: float, height: float, wall: Color, green
 	_street.planter(frame * Vector3(width * 0.465, 0.17, 0.86), 0.62, 1.1)
 
 
-func _bakery_awning(frame: Transform3D, span: float, green: Color) -> void:
-	var reach := 1.64
-	var site := Vector3(0.0, 3.01, reach * 0.49)
-	_street.add_instance("striped_canvas", "awning_cloth", frame * site, Vector3(span, 0.83, reach),
-		frame.basis.get_euler().y)
-	_mass.box(Vector3(0, 3.33, 0.029), Vector3(span + 0.11, 0.071, 0.17), M.METAL, green)
-	_mass.box(Vector3(0, 2.68, reach - 0.085), Vector3(span + 0.04, 0.048, 0.066), M.METAL, green)
-	for fraction: float in [-0.44, -0.17, 0.17, 0.44]:
-		var x := span * fraction
-		var anchor := Vector3(x, 2.59, 0.079)
-		var elbow := Vector3(x, 2.66, reach * 0.51)
-		var tip := Vector3(x, 2.71, reach - 0.097)
-		_mass.box(anchor + Vector3.UP * 0.067, Vector3(0.094, 0.27, 0.111), M.METAL, green)
-		_street.beam(frame * anchor, frame * elbow, 0.022, "awning_metal")
-		_street.beam(frame * elbow, frame * tip, 0.018, "awning_metal")
+func _bakery_sign(frame: Transform3D, width: float, green: Color, depth: float) -> void:
+	var center := Vector3(0, 3.71, depth)
+	var yaw := frame.basis.get_euler().y
+	_mass.eased_box(center, Vector3(width * 0.79, 0.57, 0.20), 0.033, M.FASCIA, green)
+	var brass := Color("c2a577")
+	for y: float in [-0.232, 0.232]:
+		_mass.box(center + Vector3(0, y, 0.102), Vector3(width * 0.743, 0.014, 0.024), M.METAL, brass)
+	for side: float in [-1.0, 1.0]:
+		_mass.box(center + Vector3(side * width * 0.315, -0.174, -0.15), Vector3(0.13, 0.26, 0.41), M.METAL, green)
+		for y: float in [-0.205, 0.205]:
+			_mass.box(center + Vector3(side * width * 0.364, y, 0.105), Vector3(0.036, 0.036, 0.035), M.METAL, brass)
+		var local := center + Vector3(side * width * 0.231, 0.032, 0.108)
+		_street.beam(frame * (local - Vector3(0.085, 0.047, 0)), frame * (local + Vector3(0.085, 0.047, 0)),
+			0.013, "window_sill")
+		for leaflet in 3:
+			var at := local + Vector3(-0.052 + leaflet * 0.048, -0.022 + leaflet * 0.025, 0.002)
+			_mass.eased_box(at + Vector3.UP * 0.018, Vector3(0.030, 0.064, 0.021), 0.007, M.METAL, brass)
+	_street.lettering("Padaria Ipê", frame * (center + Vector3(0, 0.065, 0.112)),
+		yaw, 0.0088, LIGHT_INK, true, BAKERY_LETTERING)
+	_street.lettering("PÃES  ·  BOLOS  ·  CAFÉ", frame * (center + Vector3(0, -0.129, 0.112)),
+		yaw, 0.00265, Color("e4cc95"), true)
+
+
+func _coffee_terrace(frame: Transform3D, width: float, green: Color) -> void:
+	var yaw := frame.basis.get_euler().y
+	for fraction: float in [-0.30, -0.035]:
+		var at := Vector3(width * fraction, 0.14, 1.19)
+		_street.add_instance("tank", "wood", frame * (at + Vector3.UP * 0.75), Vector3(0.69, 0.056, 0.69), yaw)
+		_mass.box(at + Vector3.UP * 0.37, Vector3(0.063, 0.72, 0.063), M.METAL, green)
+		for side: float in [-1.0, 1.0]:
+			var seat := at + Vector3(side * 0.50, 0.0, -0.04)
+			_mass.eased_box(seat + Vector3.UP * 0.41, Vector3(0.34, 0.061, 0.35), 0.012, M.PAINTED_JOINERY, green)
+			for z: float in [-0.14, 0.14]:
+				for x: float in [-0.14, 0.14]:
+					var y := 0.77 if is_equal_approx(signf(x), side) else 0.42
+					_mass.box(seat + Vector3(x, y * 0.5, z), Vector3(0.024, y, 0.024), M.METAL, green)
+			_mass.eased_box(seat + Vector3(side * 0.14, 0.73, 0), Vector3(0.041, 0.09, 0.32), 0.009, M.PAINTED_JOINERY, green)
+	# A short roll-down canvas hides the interior side of the first bay.
+	_street.add_instance("striped_canvas", "awning_cloth", frame * Vector3(-width * 0.27, 2.77, 0.42),
+		Vector3(width * 0.22, 0.43, 0.78), yaw)
 
 
 func _display(frame: Transform3D, opening: Rect2, green: Color) -> void:
 	var center := opening.get_center()
 	var width := opening.size.x
-	var depth := 1.30
+	var depth := 2.74
 	_panel("PadariaVitrine", frame, Vector3(center.x, center.y, -0.115), opening.size + Vector2(-0.06, 0), _shop_glass)
-	_panel("PadariaPrateleiras", frame, Vector3(center.x, center.y, -depth), opening.size + Vector2(0.30, 0), _shop_back)
+	_panel("PadariaPrateleiras", frame, Vector3(center.x, center.y + 0.05, -depth), opening.size + Vector2(0.30, 0), _shop_back)
 	for x: float in [opening.position.x - 0.08, opening.end.x + 0.08]:
-		_mass.box(Vector3(x, center.y, -0.66), Vector3(0.17, opening.size.y, depth), M.PLASTER, Color("b7a888"), 0.70)
+		_mass.box(Vector3(x, center.y, -depth * 0.5), Vector3(0.17, opening.size.y, depth), M.PLASTER, Color("b7a888"), 0.70)
 	for y: float in [opening.position.y, opening.end.y]:
-		_mass.box(Vector3(center.x, y, -0.66), Vector3(width + 0.27, 0.07, depth), M.WOOD, Color("81705c"), 0.68)
+		_mass.box(Vector3(center.x, y, -depth * 0.5), Vector3(width + 0.27, 0.07, depth), M.WOOD, Color("81705c"), 0.68)
 	for x: float in [center.x - width / 6.0, center.x + width / 6.0]:
 		_mass.box(Vector3(x, center.y, -0.066), Vector3(0.041, opening.size.y, 0.095), M.METAL, green)
 	_mass.box(Vector3(center.x - 0.28, 0.89, -0.67), Vector3(width * 0.73, 0.44, 0.45), M.WOOD, Color("886340"))
 	_mass.box(Vector3(center.x - 0.28, 1.15, -0.67), Vector3(width * 0.77, 0.053, 0.54), M.STONE, Color("ead7ad"))
+	for tray in 3:
+		var tray_x := center.x + (tray - 1.3) * 0.81
+		_mass.eased_box(Vector3(tray_x, 1.185, -0.61), Vector3(0.69, 0.05, 0.37), 0.009, M.FASCIA, Color("8c5b35"))
+		for roll in 6:
+			var x := tray_x - 0.23 + (roll % 3) * 0.218
+			var z := -0.71 + floorf(roll / 3.0) * 0.171
+			var size := Vector3(0.156 + (roll % 3) * 0.015, 0.088 + (tray % 2) * 0.032, 0.097 + tray * 0.016)
+			_street.add_instance("bread_roll", "baked_bread", frame * Vector3(x, 1.23, z), size,
+				frame.basis.get_euler().y + sin(float(tray * 6 + roll)) * 0.43, false)
 	for x: float in [center.x - 0.81, center.x + 0.66]:
 		_mass.box(Vector3(x, 2.39, -0.54), Vector3(0.32, 0.07, 0.29), M.LIGHT, LIGHT)
 		_mass.box(Vector3(x, 2.51, -0.54), Vector3(0.031, 0.23, 0.037), M.METAL, BLACK_STEEL)
+	_interiors.bakery(frame, opening, green)
 
 
 func _panel(name: String, frame: Transform3D, site: Vector3, size: Vector2, material: Material) -> void:
@@ -228,39 +296,85 @@ func _workshop(frame: Transform3D, width: float, height: float, wall: Color, ste
 	_window(loft, steel, Color("879595"))
 	_window(office, steel, Color("a2724c"))
 	_threshold(office.get_center().x, office.size.x, 0.115)
-	_mass.box(Vector3(bay.get_center().x, 0.035, -1.58), Vector3(bay.size.x, 0.12, 3.72), M.STONE, Color("a59b82"))
-	_mass.box(Vector3(bay.get_center().x, 1.49, -3.22), Vector3(bay.size.x + 0.09, 2.98, 0.15), M.PLASTER, Color("8f8e77"), 0.54)
+	_mass.box(Vector3(bay.get_center().x, 0.035, -2.13), Vector3(bay.size.x, 0.12, 4.82), M.SHOP_CONCRETE, Color("9d9484"))
+	_mass.box(Vector3(bay.get_center().x, 1.49, -4.52), Vector3(bay.size.x + 0.09, 2.98, 0.15), M.PLASTER, Color("a29880"), 0.59)
 	for x: float in [bay.position.x, bay.end.x]:
-		_mass.box(Vector3(x, 1.60, -1.62), Vector3(0.17, 3.14, 3.25), M.BRICK, wall, 0.57)
+		_mass.box(Vector3(x, 1.60, -2.24), Vector3(0.17, 3.14, 4.52), M.BRICK, wall, 0.57)
 		_mass.box(Vector3(x, 1.54, 0.052), Vector3(0.17, 3.03, 0.24), M.METAL, steel)
-	_mass.box(Vector3(bay.get_center().x, 2.95, -1.63), Vector3(bay.size.x, 0.16, 3.18), M.PLASTER, wall, 0.57)
-	for x: float in [bay.position.x + 0.57, bay.get_center().x, bay.end.x - 0.53]:
-		_mass.box(Vector3(x, 2.85, -0.93), Vector3(0.82, 0.045, 0.105), M.LIGHT, Color("ece2bd"))
-	_workbench(bay.get_center().x, bay.size.x)
+	_mass.box(Vector3(bay.get_center().x, 2.95, -2.23), Vector3(bay.size.x, 0.16, 4.49), M.PLASTER, wall, 0.57)
+	_interiors.workshop(frame, bay, steel)
+	_workbench(bay.position.x + 0.84, bay.size.x * 0.48, -3.88)
 	_workshop_equipment(bay.position.x + 0.52, bay.end.x - 0.51)
 	_workshop_lift(frame, bay.get_center().x, bay.size.x)
 	_roller(Rect2(bay.position.x, 2.44, bay.size.x, 0.57), -0.14, steel)
 	_canopy(width * 0.93, 3.33, 1.21, steel)
-	_sign(frame, "AUTO ELÉTRICA", Vector3(0, 3.45, 1.23), width * 0.83, Color("67684f"), 0.0076)
+	_workshop_sign(frame, width)
 	_fixture(frame, Vector3(bay.get_center().x, 2.78, 0.55), 4.25, 0.94)
-	_street.add_lamp(frame * Vector3(bay.get_center().x, 2.70, -2.18), 3.20, 0.76, 0.36)
+	_street.add_lamp(frame * Vector3(bay.get_center().x, 2.70, -2.54), 3.95, 1.13, 0.18)
 
 
-func _workbench(x: float, width: float) -> void:
-	_mass.box(Vector3(x + 0.32, 0.51, -2.67), Vector3(width * 0.62, 0.92, 0.56), M.METAL, Color("924c37"), 0.74)
-	_mass.box(Vector3(x + 0.32, 0.99, -2.66), Vector3(width * 0.67, 0.085, 0.65), M.WOOD, Color("9f7f58"), 0.83)
+func _workshop_sign(frame: Transform3D, width: float) -> void:
+	var center := Vector3(0.0, 3.49, 1.23)
+	var enamel := Color("4f676f")
+	var ivory := Color("d8c498")
+	_mass.eased_box(center, Vector3(width * 0.86, 0.52, 0.19), 0.019, M.METAL, enamel)
+	for y: float in [-0.231, 0.231]:
+		_mass.box(center + Vector3(0.0, y, 0.096), Vector3(width * 0.834, 0.015, 0.018), M.METAL, ivory)
+	var badge := center + Vector3(-width * 0.28, 0.0, 0.105)
+	_mass.eased_box(badge, Vector3(0.37, 0.34, 0.031), 0.008, M.METAL, Color("ae7150"))
+	var emblem := badge + Vector3.BACK * 0.018
+	_mass.triangle(emblem + Vector3(-0.02, 0.125, 0), emblem + Vector3(-0.10, -0.024, 0),
+		emblem + Vector3(0.056, -0.024, 0), M.LIGHT, ivory)
+	_mass.triangle(emblem + Vector3(-0.056, 0.024, 0), emblem + Vector3(0.02, -0.125, 0),
+		emblem + Vector3(0.10, 0.024, 0), M.LIGHT, ivory)
+	var yaw := frame.basis.get_euler().y
+	_street.lettering("AUTO ELÉTRICA", frame * (center + Vector3(0.18, 0.067, 0.116)),
+		yaw, 0.0085, LIGHT_INK, true)
+	_street.lettering("BATERIAS  ·  ALTERNADORES", frame * (center + Vector3(0.18, -0.126, 0.116)),
+		yaw, 0.0029, ivory, true)
+
+
+func _workshop_roof(width: float, height: float, wall: Color, steel: Color) -> void:
+	var bay := (width - 0.88) * 0.5
+	for index in 2:
+		var center := (index - 0.5) * (bay + 0.12)
+		var wide := bay * 0.5
+		var base := height - 0.12
+		var high := base + (1.74 if index == 0 else 1.35)
+		var left := Vector3(center - wide, base + 0.39, 0.24)
+		var right := Vector3(center + wide, base + 0.39, 0.24)
+		var crown := Vector3(center - wide + 0.24, high, 0.24)
+		var back := Vector3.FORWARD * 4.6
+		_mass.triangle(left, right, crown, M.BRICK, wall.lightened(0.09))
+		_mass.quad(crown, right, right + back, crown + back, M.AGED_TILE, Color("a69883"))
+		_mass.quad(left, crown, crown + back, left + back, M.METAL, steel)
+		var strip_y := base + 0.31
+		_mass.eased_box(Vector3(center, strip_y, 0.27), Vector3(bay + 0.05, 0.57, 0.24), 0.023, M.METAL, steel)
+		for pane in 5:
+			var x := center + (pane - 2) * bay * 0.168
+			_mass.box(Vector3(x, strip_y + 0.017, 0.402), Vector3(bay * 0.163, 0.39, 0.025),
+				M.GLASS, Color("879396") if pane != 1 else Color("b18f57"), 0.81)
+		for y: float in [strip_y - 0.22, strip_y + 0.21]:
+			_mass.box(Vector3(center, y, 0.443), Vector3(bay + 0.19, 0.050, 0.14), M.RUBBLE, Color("9e9b88"))
+	for side: float in [-1.0, 1.0]:
+		var edge := width * 0.472 * side
+		_mass.eased_box(Vector3(edge, 2.71, 0.14), Vector3(0.29, 5.53, 0.39), 0.048, M.BRICK, wall)
+		for y: float in [0.29, 3.13, height - 0.03]:
+			_mass.eased_box(Vector3(edge, y, 0.18), Vector3(0.43, 0.18, 0.45), 0.029, M.RUBBLE, Color("999786"))
+
+
+func _workbench(x: float, width: float, depth: float) -> void:
+	_mass.box(Vector3(x + 0.32, 0.51, depth), Vector3(width * 0.62, 0.92, 0.56), M.METAL, Color("924c37"), 0.74)
+	_mass.box(Vector3(x + 0.32, 0.99, depth + 0.01), Vector3(width * 0.67, 0.085, 0.65), M.WOOD, Color("9f7f58"), 0.83)
 	for row in 4:
-		_mass.box(Vector3(x + 0.32, 0.34 + row * 0.176, -2.37),
+		_mass.box(Vector3(x + 0.32, 0.34 + row * 0.176, depth + 0.30),
 			Vector3(width * 0.59, 0.021, 0.05), M.METAL, Color("c2a790"))
 	for index in 8:
 		var item_x := x + (float(index) - 3.5) * width * 0.081
 		var size := 0.10 + 0.049 * (index % 3)
 		var ink := Color("ceaa64") if index % 3 == 0 else Color("6f827e")
-		_mass.box(Vector3(item_x, 1.07, -2.68), Vector3(size, 0.22, size), M.METAL, ink)
-	_mass.box(Vector3(x - width * 0.33, 1.51, -3.04), Vector3(0.78, 0.75, 0.27), M.WOOD, Color("5c706a"))
-	for y: float in [1.25, 1.52, 1.76]:
-		_mass.box(Vector3(x - width * 0.33, y, -2.81), Vector3(0.84, 0.042, 0.44), M.WOOD, Color("9a7552"))
-	var board := Vector3(x + 0.63, 1.74, -3.102)
+		_mass.box(Vector3(item_x, 1.07, depth - 0.01), Vector3(size, 0.22, size), M.METAL, ink)
+	var board := Vector3(x + 0.44, 1.74, depth - 0.41)
 	_mass.box(board, Vector3(width * 0.42, 0.91, 0.064), M.WOOD, Color("89806b"), 0.81)
 	_mass.box(board + Vector3.UP * 0.46, Vector3(width * 0.43, 0.050, 0.084), M.METAL, BLACK_STEEL)
 	for index in 13:
@@ -283,7 +397,7 @@ func _workshop_lift(frame: Transform3D, center: float, width: float) -> void:
 		_mass.box(foot + Vector3(0, 1.21, 0.122), Vector3(0.105, 1.83, 0.019), M.METAL, BLACK_STEEL)
 		_mass.box(foot + Vector3(0, 0.42, 0.140), Vector3(0.262, 0.27, 0.063), M.METAL, safety)
 		_mass.box(foot + Vector3(side * 0.11, 1.17, 0.13), Vector3(0.078, 0.27, 0.154), M.METAL, BLACK_STEEL)
-		var hinge := foot + Vector3(-side * 0.085, 0.12, 0.0)
+		var hinge := foot + Vector3(-side * 0.085, 0.245, 0.0)
 		var tip := hinge + Vector3(-side * 0.56, 0, 0.45)
 		_street.beam(frame * hinge, frame * tip, 0.057, "awning_metal")
 		_mass.box(tip + Vector3.UP * 0.037, Vector3(0.196, 0.065, 0.215), M.METAL, BLACK_STEEL)
@@ -329,19 +443,85 @@ func _hardware(frame: Transform3D, width: float, height: float, wall: Color, woo
 	var upstairs := Rect2(-width * 0.31, height - 1.76, width * 0.62, 1.12)
 	_front(width, height, [display, slider, upstairs], M.BRICK, wall)
 	_window(upstairs, wood, Color("7e6952"), 0.0, true)
-	_window(display, wood, Color("bc8754"), 0.27)
 	_arch(display, 0.33, wall, MORTAR, M.BRICK)
-	for shelf in 3:
-		_mass.box(Vector3(display.get_center().x, 0.97 + shelf * 0.43, -0.055),
-			Vector3(display.size.x * 0.88, 0.035, 0.18), M.WOOD, wood)
-	for index in 7:
-		var x := display.position.x + (index + 0.7) * display.size.x / 7.5
-		_mass.box(Vector3(x, 1.11 + (index % 3) * 0.43, -0.095),
-			Vector3(0.19, 0.21, 0.056), M.METAL, Color("b88c57").darkened((index % 3) * 0.13), 0.72)
+	var center := display.get_center()
+	_panel("FerragensVitrine", frame, Vector3(center.x, center.y, -0.15), display.size - Vector2(0.04, 0.014), _shop_glass)
+	for x: float in [display.position.x + 0.033, display.end.x - 0.033]:
+		_mass.eased_box(Vector3(x, center.y, -0.01), Vector3(0.084, display.size.y, 0.23), 0.010, M.FASCIA, wood)
+	_mass.eased_box(Vector3(center.x, display.position.y, 0.084), Vector3(display.size.x + 0.19, 0.117, 0.38),
+		0.018, M.RUBBLE, MORTAR)
+	_mass.box(Vector3(center.x, center.y, -0.11), Vector3(0.048, display.size.y, 0.14), M.FASCIA, wood)
+	_mass.box(Vector3(center.x, display.position.y + 0.17, -0.057), Vector3(display.size.x, 0.045, 0.15), M.FASCIA, wood)
+	_interiors.hardware(frame, display, wood)
 	_roller(slider, -0.10, wood)
 	_canopy(width * 0.90, 2.94, 1.11, wood)
 	_sign(frame, "CASA DO PARAFUSO", Vector3(0, 3.08, 1.13), width * 0.83, wood, 0.0068)
-	_fixture(frame, Vector3(display.get_center().x, 2.76, 0.51), 3.1, 0.73)
+	_fixture(frame, Vector3(center.x, 2.76, 0.51), 3.1, 0.73)
+
+
+func _market(frame: Transform3D, width: float, height: float, wall: Color, wine: Color) -> void:
+	var opening := Rect2(-width * 0.365, 0.10, width * 0.73, 2.74)
+	var jamb := Color("dfc49c")
+	var dark := wine.darkened(0.34)
+	var yaw := frame.basis.get_euler().y
+	_front(width, height, [opening], M.WORN_LIME, wall, 0.0, 0.58)
+	_mass.eased_box(Vector3(0, 0.069, 0.93), Vector3(width - 0.13, 0.16, 2.09), 0.022, M.SHOP_TILE, Color("b9a189"))
+	_mass.eased_box(Vector3(0, -0.047, 1.981), Vector3(width - 0.12, 0.119, 0.19),
+		0.026, M.RUBBLE, Color("968477"))
+	for x: float in [opening.position.x - 0.065, opening.end.x + 0.065]:
+		_mass.eased_box(Vector3(x, 1.43, 0.11), Vector3(0.22, 2.82, 0.37), 0.033, M.RUBBLE, jamb)
+		_mass.box(Vector3(x, 0.58, 0.307), Vector3(0.23, 1.1, 0.045), M.SHOP_TILE, Color("b47e59"))
+	for x: float in [-width * 0.455, width * 0.455]:
+		_mass.eased_box(Vector3(x, 1.28, 1.79), Vector3(0.104, 2.52, 0.107), 0.011, M.PAINTED_JOINERY, dark)
+		_mass.eased_box(Vector3(x, 0.31, 1.79), Vector3(0.20, 0.44, 0.23), 0.028, M.RUBBLE, jamb)
+		_street.beam(frame * Vector3(x, 1.89, 1.79), frame * Vector3(x, 2.52, 1.04), 0.027, "dark_iron")
+		_mass.eased_box(Vector3(x, 2.75, 0.88), Vector3(0.118, 0.105, 1.91), 0.015, M.PAINTED_JOINERY, dark)
+	_mass.eased_box(Vector3(0, 2.59, 1.81), Vector3(width - 0.22, 0.128, 0.102), 0.015, M.PAINTED_JOINERY, dark)
+	_street.add_instance("striped_canvas", "awning_market", frame * Vector3(0, 2.87, 0.96),
+		Vector3(width * 0.92, 0.46, 1.87), yaw, true)
+	_mass.eased_box(Vector3(0, 3.17, 0.108), Vector3(width * 0.84, 0.49, 0.18), 0.029, M.FASCIA, wine)
+	for y: float in [2.956, 3.383]:
+		_mass.box(Vector3(0, y, 0.202), Vector3(width * 0.82, 0.031, 0.027), M.METAL, Color("c69668"))
+	_street.lettering("ARMAZÉM DA SERRA", frame * Vector3(0, 3.182, 0.206), yaw, 0.0068,
+		Color("f0dba9"), true, BAKERY_LETTERING)
+	for x: float in [-width * 0.38, width * 0.38]:
+		_mass.eased_box(Vector3(x, 3.17, 0.214), Vector3(0.16, 0.16, 0.035), 0.016, M.METAL, Color("ceb78f"))
+		_mass.box(Vector3(x, 3.166, 0.243), Vector3(0.057, 0.077, 0.020), M.METAL, wine)
+	_interiors.market(frame, width, opening, wine)
+
+
+func _yard_details(frame: Transform3D, width: float, height: float, depth: float,
+		wall: Color, trim: Color, number: int) -> void:
+	var side := -1.0 if number % 2 == 0 else 1.0
+	var x := width * 0.5 * side
+	var apron := minf(width * 0.35, 1.60)
+	var tint := wall.lerp(Color("998d75"), 0.34)
+	for band in 3:
+		var z := 0.35 + band * 0.285
+		var center := Vector3(x * 0.61, 0.040 - band * 0.022, z)
+		_mass.eased_box(center, Vector3(apron, 0.12, 0.29), 0.014, M.SHOP_CONCRETE, tint.darkened(band * 0.06))
+	var lattice_y := minf(height - 1.39, 3.14)
+	var lattice_z := -minf(depth * 0.44, 3.45)
+	var casing := Vector3(x + side * 0.044, lattice_y, lattice_z)
+	_mass.eased_box(casing, Vector3(0.14, 0.38, 0.96), 0.021, M.WORN_LIME, tint)
+	_mass.box(casing + Vector3(side * 0.076, 0, 0), Vector3(0.028, 0.285, 0.85), M.METAL, trim.darkened(0.33))
+	for blade in 5:
+		_mass.box(casing + Vector3(side * 0.108, (blade - 2.0) * 0.053, 0), Vector3(0.045, 0.023, 0.83),
+			M.PAINTED_JOINERY, trim.lightened(0.09))
+	if number % 5 in [1, 4]:
+		var roof_y := minf(height - 0.20, 3.24)
+		var near := Vector3(x, roof_y + 0.15, -0.45)
+		var far := Vector3(x, roof_y + 0.15, -2.16)
+		var lip := Vector3(side * 0.53, -0.15, 0)
+		if side > 0:
+			_mass.quad(far, near, near + lip, far + lip, M.METAL, trim)
+		else:
+			_mass.quad(near, far, far + lip, near + lip, M.METAL, trim)
+		_mass.box(Vector3(x + side * 0.52, roof_y - 0.005, -1.31), Vector3(0.071, 0.117, 1.76),
+			M.METAL, trim)
+		for z: float in [-0.60, -1.99]:
+			_street.beam(frame * Vector3(x, roof_y - 0.31, z), frame * Vector3(x + side * 0.49, roof_y - 0.025, z),
+				0.022, "zinc")
 
 
 func _residence(frame: Transform3D, width: float, height: float, finish: int, wall: Color, joinery: Color, facade: int,
@@ -369,10 +549,15 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 			upper.append(Rect2(width * (center - sash * 0.5), height - window_height - 0.56, width * sash, window_height))
 	var openings: Array[Rect2] = [door, garage]
 	openings.append_array(upper)
-	_front(width, height, openings, finish, wall)
+	var intermediate: Array[Rect2] = []
+	if height >= 7.24:
+		for window in upper:
+			intermediate.append(Rect2(window.position.x, 3.36, window.size.x, 1.53))
+		openings.append_array(intermediate)
+	_front(width, height, openings, finish, wall, 0.0, 0.77 if style not in [3, 6] else 0.28)
 	_mass.box(Vector3(0, -0.05, 0.084), Vector3(width + 0.03, 0.27, 0.28), M.STONE, STONE)
 	if porch:
-		_window(garage, joinery, Color("b18a64"), 0.22)
+		_window(garage, joinery, Color("b18a64"), 0.22, false, true)
 		_arch(garage, 0.28, wall, MORTAR, finish)
 		var window_center := garage.get_center().x
 		_mass.box(Vector3(window_center, 0.23, 0.29), Vector3(garage.size.x + 0.19, 0.44, 0.49), M.STONE, STONE)
@@ -389,12 +574,19 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 	for index in upper.size():
 		var pane := Color("966f52") if (number + index * 3) % 7 < 3 else Color("546369")
 		var arch := 0.22 if facade in [Facade.IVORY, Facade.BRICK] else 0.0
-		_window(upper[index], joinery, pane, arch, height > 4.75 and facade != Facade.BLUE)
+		_window(upper[index], joinery, pane, arch, height > 4.75 and facade != Facade.BLUE, (number + index) % 4 != 1)
 		if arch > 0.0:
 			_arch(upper[index], arch + 0.04, wall, MORTAR, finish)
-	if not upper.is_empty() and style in [0, 2, 6]:
+	if not intermediate.is_empty():
+		for index in intermediate.size():
+			_window(intermediate[index], joinery, Color("879183"), 0.0, false, index % 2 == 0)
+		_concrete_frame(width, height, intermediate.front().position.y, wall, joinery)
+		_architecture.iron_balcony(frame, -width * 0.06, intermediate[0].position.y - 0.19,
+			width * 0.67, 0.93, joinery, false)
+	elif not upper.is_empty() and style in [0, 2, 6]:
 		var level := upper[0].position.y - 0.29
-		_balcony(width, level, width * (0.60 if style == 2 else 0.77), joinery, 0.69)
+		_architecture.iron_balcony(frame, -width * 0.053, level, width * (0.61 if style == 2 else 0.77),
+			0.89 if style == 6 else 1.08, joinery, style == 2)
 		if style in [0, 6]:
 			_balcony_planting(frame, width * 0.205, level, style)
 	elif not upper.is_empty() and style in [1, 5]:
@@ -404,6 +596,10 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 	else:
 		var x := door.get_center().x
 		_mass.box(Vector3(x, 2.57, 0.25), Vector3(door.size.x + 0.44, 0.13, 0.75), M.STONE, MORTAR)
+	if number in [44, 45, 80, 87]:
+		_architecture.arcade(frame, width * 0.73, 1.43, 0.052, 2.61, 2, wall.lightened(0.08), MORTAR, true)
+	elif height < 7.24:
+		_masonry_frame(width, height, wall, style)
 	var sign_site := Vector3(door.get_center().x + side * 0.76, 1.64, 0.083)
 	_mass.box(sign_site, Vector3(0.25, 0.18, 0.052), M.METAL, joinery)
 	_street.lettering(str(number), frame * (sign_site + Vector3.BACK * 0.031),
@@ -413,6 +609,61 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 		_fixture(frame, porch_lamp, 1.68, 0.53)
 	if pattern % 5 in [0, 1]:
 		_street.planter(frame * Vector3(width * 0.43 * side, 0.143, 0.52), 0.69, number)
+	_residential_utilities(frame, width, door, side, style)
+	if number in [33, 50, 81]:
+		var x := width * 0.43 * side
+		var crown := minf(height - 0.4, 3.70)
+		_street.climber(frame, PackedVector3Array([
+			Vector3(x, 0.02, 0.38), Vector3(x - side * 0.12, 1.26, 0.24),
+			Vector3(x - side * 0.04, 2.26, 0.17), Vector3(x - side * 0.24, crown - 0.35, 0.19),
+			Vector3(x - side * 0.85, crown - 0.07, 0.25), Vector3(x - side * 1.55, crown - 0.19, 0.32),
+		]))
+
+
+func _concrete_frame(width: float, height: float, lower: float, wall: Color, joinery: Color) -> void:
+	var edge := width * 0.448
+	var top := height - 0.33
+	var floor := lower - 0.23
+	for side: float in [-1.0, 1.0]:
+		_mass.eased_box(Vector3(edge * side, (top + floor) * 0.5, 0.45),
+			Vector3(0.34, top - floor, 0.97), 0.052, M.WORN_LIME, wall.lightened(0.18))
+		var screen := side * width * 0.375
+		for bar in 6:
+			_mass.box(Vector3(screen + side * (bar - 2.5) * 0.072, (floor + top) * 0.5, 0.895),
+				Vector3(0.031, top - floor - 0.25, 0.168), M.PAINTED_JOINERY, joinery.lightened(0.16))
+	for y: float in [floor, floor + 2.33, top]:
+		_mass.eased_box(Vector3(0, y, 0.46), Vector3(edge * 2.0 + 0.41, 0.225, 0.98), 0.061, M.WORN_LIME, wall.lightened(0.16))
+
+
+func _masonry_frame(width: float, height: float, wall: Color, style: int) -> void:
+	if style in [3, 6]:
+		return
+	var color := wall.lerp(Color("d7c7aa"), 0.38)
+	var belt := minf(2.88, height - 0.45)
+	for x: float in [-width * 0.488, width * 0.488]:
+		_mass.eased_box(Vector3(x, height * 0.53, 0.085), Vector3(0.28, height - 0.36, 0.26),
+			0.032, M.WORN_LIME, color)
+		for y: float in [0.34, belt, height - 0.31]:
+			_mass.eased_box(Vector3(x, y, 0.12), Vector3(0.39, 0.125, 0.35), 0.023, M.STONE, STONE)
+	if height > 4.22:
+		_mass.eased_box(Vector3(0, belt, 0.088), Vector3(width - 0.20, 0.099, 0.234), 0.022, M.WORN_LIME, color)
+
+
+func _residential_utilities(frame: Transform3D, width: float, door: Rect2, side: float, style: int) -> void:
+	var edge := side * (width * 0.5 - 0.16)
+	var warm_gray := Color("92918a")
+	if style in [0, 2, 3, 5]:
+		var meter := Vector3(edge, 1.62, 0.068)
+		_mass.eased_box(meter, Vector3(0.22, 0.34, 0.135), 0.018, M.METAL, warm_gray)
+		_mass.box(meter + Vector3(0, 0.047, 0.068), Vector3(0.124, 0.092, 0.016), M.GLASS, Color("809292"))
+		_street.beam(frame * (meter + Vector3.UP * 0.16), frame * Vector3(edge, 3.06, 0.066), 0.019, "zinc")
+		for y: float in [1.99, 2.44, 2.83]:
+			_mass.box(Vector3(edge, y, 0.079), Vector3(0.064, 0.033, 0.043), M.METAL, warm_gray)
+	else:
+		var box := Vector3(door.get_center().x - side * 0.76, 1.29, 0.086)
+		_mass.eased_box(box, Vector3(0.26, 0.23, 0.13), 0.019, M.METAL, Color("6a7470"))
+		_mass.box(box + Vector3(0.0, 0.053, 0.066), Vector3(0.187, 0.025, 0.014), M.METAL, BLACK_STEEL)
+		_mass.box(box + Vector3(0.069, -0.057, 0.068), Vector3(0.026, 0.029, 0.018), M.METAL, Color("bcab88"))
 
 
 func _louver_gate(opening: Rect2, joinery: Color, ventilated: bool) -> void:
@@ -480,13 +731,13 @@ func _downspout(frame: Transform3D, x: float, height: float, tint: Color) -> voi
 
 func _roller(opening: Rect2, depth: float, tint: Color) -> void:
 	var center := opening.get_center()
-	_mass.box(Vector3(center.x, center.y, depth - 0.053), Vector3(opening.size.x, opening.size.y, 0.12), M.METAL, tint.darkened(0.13), 0.72)
-	var rows := ceili(opening.size.y / 0.101)
-	var step := opening.size.y / rows
-	for index in rows:
-		var y := opening.position.y + (index + 0.5) * step
-		_mass.box(Vector3(center.x, y, depth + 0.018), Vector3(opening.size.x - 0.08, step * 0.79, 0.051),
-			M.METAL, tint.darkened((index % 7) * 0.021), 0.82 + float(index) / rows * 0.14)
+	_mass.box(Vector3(center.x, center.y, depth - 0.041), Vector3(opening.size.x, opening.size.y, 0.13), M.SHUTTER, tint, 0.85)
+	_mass.eased_box(Vector3(center.x, opening.position.y + 0.03, depth + 0.029),
+		Vector3(opening.size.x - 0.12, 0.068, 0.052), 0.010, M.METAL, tint.darkened(0.12))
+	if opening.size.y > 1.0:
+		var latch := Vector3(center.x, opening.position.y + 0.19, depth + 0.037)
+		_mass.eased_box(latch, Vector3(0.13, 0.082, 0.038), 0.008, M.METAL, Color("afa18a"))
+		_mass.box(latch + Vector3.BACK * 0.024, Vector3(0.04, 0.024, 0.014), M.METAL, BLACK_STEEL)
 	for x: float in [opening.position.x, opening.end.x]:
 		_mass.box(Vector3(x, center.y, 0.03), Vector3(0.117, opening.size.y, 0.24), M.METAL, tint.darkened(0.16))
 	_mass.box(Vector3(center.x, opening.end.y, 0.031), Vector3(opening.size.x + 0.17, 0.127, 0.27), M.STONE, STONE)
@@ -504,27 +755,8 @@ func _wood_door(opening: Rect2, tint: Color) -> void:
 
 
 func _threshold(x: float, width: float, rise: float) -> void:
-	_mass.box(Vector3(x, rise * 0.23, 0.36), Vector3(width + 0.21, rise * 0.60, 0.60), M.STONE, MORTAR)
-	_mass.box(Vector3(x, rise * 0.63, 0.20), Vector3(width, rise * 0.75, 0.41), M.CERAMIC, MORTAR)
-
-
-func _balcony(width: float, base: float, span: float, metal: Color, reach: float) -> void:
-	_mass.box(Vector3(0, base, reach * 0.44), Vector3(span + 0.12, 0.22, reach + 0.06), M.STONE, MORTAR)
-	_mass.box(Vector3(0, base - 0.12, reach * 0.93), Vector3(span + 0.19, 0.093, 0.17), M.STONE, STONE)
-	for x: float in [-span * 0.34, span * 0.34]:
-		_mass.box(Vector3(x, base - 0.24, reach * 0.26), Vector3(0.22, 0.31, reach * 0.62), M.STONE, MORTAR)
-	var bars := ceili(span / 0.205)
-	for index in bars + 1:
-		var x := span * (float(index) / bars - 0.5)
-		_mass.box(Vector3(x, base + 0.52, reach * 0.94), Vector3(0.029, 0.80, 0.035), M.METAL, metal)
-		if index % 4 == 1:
-			_mass.box(Vector3(x + 0.073, base + 0.49, reach * 0.94), Vector3(0.113, 0.056, 0.045), M.METAL, metal)
-	for y: float in [base + 0.24, base + 0.93]:
-		_mass.box(Vector3(0, y, reach * 0.94), Vector3(span + 0.10, 0.049, 0.079), M.METAL, metal)
-		for x: float in [-span * 0.5, span * 0.5]:
-			_mass.box(Vector3(x, y, reach * 0.47), Vector3(0.055, 0.05, reach), M.METAL, metal)
-	for x: float in [-width * 0.19, width * 0.19]:
-		_mass.box(Vector3(x, base + 0.30, reach * 0.68), Vector3(width * 0.16, 0.25, 0.26), M.CERAMIC, Color("926b59"))
+	_mass.eased_box(Vector3(x, rise * 0.23, 0.36), Vector3(width + 0.21, rise * 0.60, 0.60), 0.012, M.STONE, MORTAR)
+	_mass.eased_box(Vector3(x, rise * 0.63, 0.20), Vector3(width, rise * 0.75, 0.41), 0.012, M.CERAMIC, MORTAR)
 
 
 func _canopy(span: float, y: float, reach: float, tint: Color) -> void:
@@ -543,7 +775,7 @@ func _canopy(span: float, y: float, reach: float, tint: Color) -> void:
 
 func _sign(frame: Transform3D, title: String, center: Vector3, width: float, tint: Color, size: float) -> void:
 	var yaw := frame.basis.get_euler().y
-	_mass.box(center, Vector3(width, 0.47, 0.19), M.METAL, tint)
+	_mass.eased_box(center, Vector3(width, 0.47, 0.19), 0.024, M.FASCIA, tint)
 	for y: float in [-0.217, 0.217]:
 		_mass.box(center + Vector3(0, y, 0.102), Vector3(width + 0.035, 0.026, 0.055), M.METAL, Color("9b835c"))
 	_street.lettering(title, frame * (center + Vector3.BACK * 0.105), yaw, size, LIGHT_INK, true)
@@ -650,3 +882,19 @@ func _side_openings(frame: Transform3D, width: float, height: float, depth: floa
 	if commercial or number % 3 != 0:
 		var base := frame * Vector3(x + side * 0.07, 0.24, -0.21)
 		_street.beam(base, base + Vector3.UP * (height - 0.27), 0.038, "zinc")
+
+
+func _stair_mural(frame: Transform3D, width: float, depth: float) -> void:
+	var mural := frame * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(width * 0.5 + 0.021, 2.64, -depth * 0.41))
+	var finish := StandardMaterial3D.new()
+	finish.resource_name = "AzulejosDaEscadaria"
+	finish.albedo_texture = preload("res://assets/textures/jabuticabeiras/azulejos-da-figueira.png")
+	finish.roughness = 0.58
+	finish.metallic_specular = 0.36
+	finish.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_panel("MuralDaEscadaria", mural, Vector3.BACK * 0.059, Vector2(3.69, 2.30), finish)
+	_mass.begin(mural)
+	_mass.eased_box(Vector3.ZERO, Vector3(3.86, 2.46, 0.105), 0.022, M.RUBBLE, Color("a2a08d"))
+	_mass.eased_box(Vector3(0, -1.22, 0.03), Vector3(3.99, 0.104, 0.212), 0.023, M.STONE, MORTAR)
+	_mass.eased_box(Vector3(0, 1.232, 0.023), Vector3(3.94, 0.091, 0.19), 0.016, M.STONE, MORTAR)
+	_mass.begin(frame)

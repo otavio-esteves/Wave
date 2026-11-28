@@ -62,7 +62,7 @@ func _directions() -> void:
 	var across := sun.cross(Vector3.UP).normalized()
 	var vertical := across.cross(sun).normalized()
 	_sunbeam = PackedVector3Array([
-		(sun - across * 0.028).normalized(), sun, (sun + vertical * 0.032).normalized(),
+		(sun - across * 0.012).normalized(), sun, (sun + vertical * 0.014).normalized(),
 	])
 	for index in RAY_COUNT:
 		var y := 1.0 - (index + 0.5) * 2.0 / RAY_COUNT
@@ -214,7 +214,7 @@ func _pack_ground_sun(source: Texture2D, ground_sun: PackedByteArray) -> ImageTe
 	former.clear_mipmaps()
 	var payload := former.get_data()
 	var size := former.get_size()
-	# Both fields use six texels per metre. Replace only the sun channel;
+	# Both fields share the same texel density. Replace only the sun channel;
 	# the contact, material wear and practical-light channels share this map.
 	var offset := Vector2i((GroundShadow.BOUNDS.position - SurfaceBake.BOUNDS.position) * SurfaceBake.PIXELS_PER_METER)
 	for y in GroundShadow.SIZE.y:

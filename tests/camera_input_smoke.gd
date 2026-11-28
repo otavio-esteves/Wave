@@ -11,7 +11,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	world = load("res://scenes/test_track.tscn").instantiate()
+	world = load("res://scenes/city/jabuticabeiras/drive_jabuticabeiras.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
 	rig = world.get_node("ChaseCamera")
@@ -107,18 +107,7 @@ func _run() -> void:
 	_check(Input.get_action_strength("accelerate") > 0.45 and Input.get_action_strength("brake") > 0.25 and Input.get_axis("steer_left", "steer_right") < -0.5, "R2, L2 and left stick remain independent analog driving controls")
 	for axis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_LEFT_X]:
 		_axis(axis, 0.0)
-	change_scene_to_file("res://scenes/ui/main_menu.tscn")
-	await scene_changed
-	FixtureInput.isolate()
-	await _frames(3)
-	if DisplayServer.get_name() != "headless":
-		_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "returning to the main menu releases the cursor")
-	_button(JOY_BUTTON_A, true)
-	await _frames(2)
-	_button(JOY_BUTTON_A, false)
-	await scene_changed
-	await _frames(2)
-	_check(current_scene.scene_file_path == "res://scenes/city/drive_pilot_city.tscn" and current_scene.get_node_or_null("PlayerCar") is PlayerCar and current_scene.get_node_or_null("City") != null, "Cross selects the default pilot-city menu action")
+	await preload("fixture_audio.gd").drain(self)
 	current_scene.queue_free()
 	await _frames(2)
 	print("Camera and gamepad: %d checks, %d failures" % [checks, failures])

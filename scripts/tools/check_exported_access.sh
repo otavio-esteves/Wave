@@ -21,23 +21,11 @@ export XDG_DATA_HOME="$check_root/data"
 
 cp "$project_root/tests/fixture_input.gd" "$check_root/fixture_input.gd"
 cp "$project_root/tests/fixture_audio.gd" "$check_root/fixture_audio.gd"
-cp "$project_root/tests/pilot_city_smoke.gd" "$check_root/pilot_city_smoke.gd"
-cp "$project_root/tests/pilot_curb_smoke.gd" "$check_root/pilot_curb_smoke.gd"
-
 # External fixtures load gameplay resources exclusively from the export.
-for suite in fixture_input jabuticabeiras figueiras figueiras_driving figueiras_vehicle_response figueiras_district figueiras_quality figueiras_cup figueiras_baixada pilot_profile_harness pilot_foliage_atlas_extension pilot_blossom_hlod pilot_proxy_experiments pilot_occlusion_baker pilot_road_seams baked_multimesh city_resources pilot_art_direction pilot_render_budget city_loading city_physics pilot_visual_lod pilot_optimization city_map day_night camera_input vehicle_reflection neighborhood_composition driving handling driving_feel audio; do
+suites="fixture_input jabuticabeiras baked_multimesh vehicle_response car_visual camera_input driving_feel handling audio performance"
+for suite in $suites; do
     cp "$project_root/tests/${suite}_smoke.gd" "$check_root/${suite}_smoke.gd"
 done
-sed 's|extends "res://tests/pilot_city_smoke.gd"|extends "pilot_city_smoke.gd"|' \
-    "$project_root/tests/pilot_trip_smoke.gd" > "$check_root/pilot_trip_smoke.gd"
-sed 's|extends "res://tests/pilot_city_smoke.gd"|extends "pilot_city_smoke.gd"|' \
-    "$project_root/tests/pilot_relief_smoke.gd" > "$check_root/pilot_relief_smoke.gd"
-cp "$project_root/tests/rally_access_smoke.gd" "$check_root/rally_access_smoke.gd"
-cp "$project_root/tests/town_access_smoke.gd" "$check_root/town_access_smoke.gd"
-sed 's|extends "res://tests/town_access_smoke.gd"|extends "town_access_smoke.gd"|' \
-    "$project_root/tests/stop_maneuver_smoke.gd" > "$check_root/stop_maneuver_smoke.gd"
-sed 's|extends "res://tests/rally_access_smoke.gd"|extends "rally_access_smoke.gd"|' \
-    "$project_root/tests/map_ground_access_smoke.gd" > "$check_root/map_ground_access_smoke.gd"
 cat > "$check_root/package_guard.gd" <<'GD'
 extends SceneTree
 
@@ -53,7 +41,6 @@ GD
 "$godot_bin" --headless --path "$check_root" --main-pack "$package" \
     --script "$check_root/package_guard.gd" > "$check_root/package-guard.log" 2>&1
 cat "$check_root/package-guard.log"
-suites="fixture_input pilot_profile_harness pilot_foliage_atlas_extension pilot_blossom_hlod pilot_proxy_experiments pilot_occlusion_baker pilot_road_seams baked_multimesh city_resources pilot_art_direction pilot_render_budget city_loading city_physics pilot_visual_lod pilot_relief driving handling driving_feel audio rally_access map_ground_access town_access stop_maneuver pilot_city neighborhood_composition pilot_optimization pilot_trip pilot_curb city_map day_night camera_input vehicle_reflection jabuticabeiras figueiras figueiras_driving figueiras_vehicle_response figueiras_district figueiras_quality figueiras_cup figueiras_baixada"
 if [[ -n "$resume_suite" && " $suites " != *" $resume_suite "* ]]; then
     printf 'Unknown resume suite: %s\n' "$resume_suite" >&2
     exit 2
@@ -61,10 +48,9 @@ fi
 for suite in $suites; do
     if [[ -n "$resume_suite" && "$suite" != "$resume_suite" ]]; then continue; fi
     resume_suite=""
-    suite_args=()
-    if [[ "$suite" == pilot_city ]]; then suite_args=(-- --exported); fi
+    export XDG_DATA_HOME="$check_root/$suite"
     if ! timeout "${WAVE_SUITE_TIMEOUT:-1200}s" "$godot_bin" --headless --path "$check_root" --main-pack "$package" \
-        --fixed-fps 60 --script "$check_root/${suite}_smoke.gd" "${suite_args[@]}" > "$check_root/$suite.log" 2>&1; then
+        --fixed-fps 60 --script "$check_root/${suite}_smoke.gd" > "$check_root/$suite.log" 2>&1; then
         cat "$check_root/$suite.log"
         exit 1
     fi

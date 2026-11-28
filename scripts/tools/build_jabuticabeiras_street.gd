@@ -1,4 +1,4 @@
-extends "res://scripts/city/offline_scene_builder.gd"
+extends "res://scripts/tools/street/offline_scene_builder.gd"
 
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const Ground = preload("res://scripts/tools/build_jabuticabeiras_ground.gd")
@@ -9,31 +9,33 @@ const ShadowBake = preload("res://scripts/tools/build_jabuticabeiras_shadows.gd"
 const Backdrop = preload("res://scripts/tools/build_jabuticabeiras_backdrop.gd")
 const Landscape = preload("res://scripts/tools/build_jabuticabeiras_landscape.gd")
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
+const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
 const Streetscape = preload("res://scripts/tools/build_jabuticabeiras_streetscape.gd")
-const StreetMeshes = preload("res://scripts/city/figueiras_street_meshes.gd")
+const StreetMeshes = preload("res://scripts/tools/street/street_meshes.gd")
 const TreeMesh = preload("res://scripts/tools/build_jabuticabeiras_trees.gd")
-const ParkedCar = preload("res://scripts/city/parked_car_mesh.gd")
+const SurfaceRelief = preload("res://scripts/tools/build_jabuticabeiras_road_surface.gd")
+const ParkedCar = preload("res://scripts/tools/street/parked_car_mesh.gd")
 const F = Facades.Facade
 
 # Station, frontage, height, elevation, setback and tiled roof. Lots follow
 # the curve individually, with a few yards breaking up the row of facades.
 const LEFT := [
-	[5.6, 8.8, 3.65, F.IVORY, 0.66, true], [15.7, 7.8, 5.8, F.GARAGE, 0.46, true],
-	[25.0, 8.7, 5.33, F.WORKSHOP, 0.41, false], [36.8, 6.8, 6.7, F.BLUE, 1.12, false],
-	[45.9, 8.2, 6.15, F.BRICK, 0.20, true], [56.7, 7.0, 3.25, F.OLIVE, 2.75, true],
-	[68.8, 8.1, 5.30, F.IVORY, 0.72, true], [78.1, 7.2, 6.7, F.OLIVE, 0.06, false],
-	[89.7, 8.9, 6.0, F.GARAGE, 0.37, false], [101.0, 7.4, 5.8, F.BRICK, 0.48, true],
-	[112.7, 8.3, 3.4, F.OLIVE, 0.73, true], [122.0, 7.7, 6.35, F.BLUE, 0.28, false],
-	[129.7, 7.2, 5.6, F.IVORY, 0.30, false], [142.4, 8.6, 5.2, F.GARAGE, 0.18, false],
+	[5.6, 8.35, 4.02, F.IVORY, 1.05, true], [15.7, 7.8, 7.76, F.GARAGE, 0.56, false],
+	[25.0, 8.7, 5.49, F.WORKSHOP, 0.90, false], [36.8, 6.8, 8.36, F.BLUE, 1.18, false],
+	[45.9, 8.2, 5.87, F.BRICK, 0.25, true], [56.7, 7.0, 3.63, F.MARKET, 3.41, true],
+	[68.8, 8.1, 5.30, F.IVORY, 0.94, true], [78.1, 7.2, 7.74, F.OLIVE, 0.44, false],
+	[89.7, 8.9, 5.52, F.GARAGE, 0.37, false], [101.0, 7.4, 5.8, F.BRICK, 0.48, true],
+	[112.7, 8.3, 3.81, F.OLIVE, 2.05, true], [122.0, 7.7, 7.24, F.BLUE, 0.48, false],
+	[129.7, 7.2, 5.6, F.IVORY, 0.53, false], [142.4, 8.6, 6.21, F.GARAGE, 0.31, true],
 ]
 const RIGHT := [
-	[5.4, 8.6, 4.8, F.BRICK, 0.82, true], [15.9, 8.0, 6.52, F.BAKERY, 0.26, true],
-	[24.5, 7.1, 5.19, F.HARDWARE, 0.61, true], [39.7, 8.2, 5.7, F.OLIVE, 1.26, true],
-	[48.6, 7.3, 6.4, F.BLUE, 0.65, false], [56.3, 7.8, 4.15, F.IVORY, 1.68, true],
-	[66.7, 7.9, 3.35, F.BRICK, 1.01, true], [77.7, 8.7, 5.7, F.GARAGE, 0.02, false],
-	[88.4, 8.4, 6.65, F.OLIVE, 0.35, false], [97.9, 7.9, 5.32, F.BRICK, 0.92, true],
-	[105.1, 6.8, 6.1, F.IVORY, 0.04, false], [115.8, 7.8, 5.35, F.BLUE, 1.19, true],
-	[127.9, 8.4, 3.55, F.OLIVE, 0.65, true], [143.0, 9.4, 5.9, F.BRICK, 0.43, false],
+	[5.4, 8.6, 4.8, F.BRICK, 0.82, true], [15.9, 8.0, 6.75, F.BAKERY, 1.80, true],
+	[24.5, 7.1, 5.45, F.HARDWARE, 0.84, true], [40.4, 7.6, 5.85, F.OLIVE, 1.28, true],
+	[48.6, 7.3, 7.65, F.BLUE, 0.86, false], [56.3, 7.8, 4.42, F.IVORY, 2.28, true],
+	[65.9, 7.3, 3.74, F.BRICK, 1.46, true], [77.7, 8.7, 6.29, F.GARAGE, 0.28, false],
+	[88.4, 8.4, 7.48, F.OLIVE, 0.68, false], [97.9, 7.9, 5.32, F.BRICK, 0.92, true],
+	[105.1, 6.8, 6.1, F.IVORY, 0.26, false], [115.8, 7.8, 5.55, F.BLUE, 1.34, true],
+	[127.9, 8.4, 3.85, F.OLIVE, 2.11, true], [143.0, 9.4, 6.29, F.BRICK, 0.68, true],
 ]
 const STUCCO = preload("res://assets/textures/neighborhood/stucco-albedo.res")
 const STONE = preload("res://assets/textures/neighborhood/limestone-albedo.res")
@@ -44,6 +46,8 @@ const LEAVES = preload("res://assets/textures/jabuticabeiras/jabuticaba-spray.pn
 const IPE = preload("res://assets/textures/jabuticabeiras/ipe-amarelo.png")
 const HYDRANGEA = preload("res://assets/textures/jabuticabeiras/hortensia-serra.png")
 const FERN = preload("res://assets/textures/jabuticabeiras/samambaia.png")
+const SPRING_VINE = preload("res://assets/textures/jabuticabeiras/primavera-em-flor.png")
+const XANADU = preload("res://assets/textures/jabuticabeiras/xanadu.png")
 const FOLIAGE = preload("res://assets/shaders/jabuticabeiras/leaves.gdshader")
 const HALO = preload("res://assets/shaders/jabuticabeiras/lamp_halo.gdshader")
 const BARK = preload("res://assets/textures/jabuticabeiras/casca-jabuticabeira.png")
@@ -70,6 +74,7 @@ func build() -> Node3D:
 	var facades := Facades.new(self, masonry)
 	_frontage(facades, LEFT, -1.0)
 	_frontage(facades, RIGHT, 1.0)
+	_terraced_gardens(masonry)
 	Ends.new(self).build(facades, masonry)
 	Stairs.new(self, masonry).build(facades)
 	Landscape.new(masonry).build(scene_root)
@@ -85,6 +90,7 @@ func build() -> Node3D:
 	finish()
 	_finish_foliage()
 	_finish_lights()
+	_finish_canvas()
 	scene_root.set_meta("street_length", Layout.LENGTH)
 	scene_root.set_meta("facade_count", LEFT.size() + RIGHT.size())
 	return scene_root
@@ -98,7 +104,8 @@ func _setup_finishes() -> void:
 		"water_tank": "333f4d", "planter": "9d634e", "soil": "514638", "wood": "97704e",
 		"lens": "e0dbc9", "sign_green": "355247", "brick_wall": "a3977b", "parked_car": "ffffff",
 		"basalt_wall": "a3a39a", "ceramic": "a07556", "tile_green": "314f3e", "plaster_trim": "aca08a",
-		"awning_metal": "354749", "shop_reveal": "686854", "drain_recess": "222423",
+		"awning_metal": "354749", "awning_market": "ad5840", "shop_reveal": "686854", "drain_recess": "222423",
+		"baked_compressor": "a45d3b", "service_car": "eae7db",
 	}
 	for name: String in paints:
 		var material := StandardMaterial3D.new()
@@ -127,8 +134,10 @@ func _setup_finishes() -> void:
 	materials["parked_car"].vertex_color_use_as_albedo = true
 	materials["parked_car"].vertex_color_is_srgb = true
 	materials["parked_car"].roughness = 0.43
-	materials["awning_cloth"].vertex_color_use_as_albedo = true
-	materials["awning_cloth"].vertex_color_is_srgb = true
+	materials["service_car"].vertex_color_use_as_albedo = true
+	materials["service_car"].vertex_color_is_srgb = true
+	materials["service_car"].metallic = 0.16
+	materials["service_car"].roughness = 0.39
 	materials["wood"].albedo_texture = preload("res://assets/textures/neighborhood/timber-albedo.res")
 	materials["wood"].uv1_triplanar = true
 	materials["wood"].uv1_world_triplanar = true
@@ -158,6 +167,9 @@ func _setup_finishes() -> void:
 	bark.roughness = 0.96
 	bark.albedo_color = Color("b1a8a0")
 	bark.albedo_texture = BARK
+	bark.normal_enabled = true
+	bark.normal_texture = SurfaceRelief.relief_for(BARK, 1.58, 768)
+	bark.normal_scale = 0.58
 	bark.vertex_color_use_as_albedo = true
 	bark.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	materials["tree_bark"] = bark
@@ -165,13 +177,22 @@ func _setup_finishes() -> void:
 	ipe_bark.resource_name = "casca-ipe"
 	ipe_bark.albedo_texture = IPE_BARK
 	ipe_bark.albedo_color = Color("b6aca1")
+	ipe_bark.normal_texture = preload("res://assets/textures/rally/bark_normal.png")
+	ipe_bark.normal_scale = 0.49
 	materials["ipe_bark"] = ipe_bark
+	var post := materials["wood"].duplicate() as StandardMaterial3D
+	post.resource_name = "poste-de-madeira"
+	post.albedo_color = Color("716653")
+	post.uv1_scale = Vector3(0.93, 0.28, 0.93)
+	materials["utility_timber"] = post
 	# The shared builder batches by a standard material palette. Replace this
 	# entry after batching so the generated canopy can use its own shader.
 	materials["tree_leaves"] = StandardMaterial3D.new()
 	materials["ipe_flowers"] = StandardMaterial3D.new()
 	materials["hydrangea"] = StandardMaterial3D.new()
 	materials["fern"] = StandardMaterial3D.new()
+	materials["climbing_flowers"] = StandardMaterial3D.new()
+	materials["xanadu"] = StandardMaterial3D.new()
 	materials["street_halo"] = StandardMaterial3D.new()
 	var lamp := StandardMaterial3D.new()
 	lamp.resource_name = "amber_light"
@@ -180,6 +201,17 @@ func _setup_finishes() -> void:
 	lamp.emission = Color("ffd28a")
 	lamp.emission_energy_multiplier = 1.8
 	materials["amber_light"] = lamp
+	var bread := StandardMaterial3D.new()
+	bread.albedo_color = Color("ba8849")
+	bread.roughness = 0.84
+	bread.emission_enabled = true
+	bread.emission = Color("a36a35")
+	bread.emission_energy_multiplier = 0.49
+	materials["baked_bread"] = bread
+	var roll := SphereMesh.new()
+	roll.radial_segments = 12
+	roll.rings = 4
+	meshes["bread_roll"] = roll
 	var halo := QuadMesh.new()
 	halo.size = Vector2.ONE
 	meshes["lamp_halo"] = halo
@@ -207,12 +239,14 @@ func _finish_foliage() -> void:
 		materials["ipe_flowers"]: _foliage_material("ipe_flowers", IPE, true),
 		materials["hydrangea"]: _foliage_material("hydrangea", HYDRANGEA, true, Color("e8f3ff")),
 		materials["fern"]: _foliage_material("fern", FERN),
+		materials["climbing_flowers"]: _foliage_material("climbing_flowers", SPRING_VINE, true, Color("fff0eb")),
+		materials["xanadu"]: _foliage_material("xanadu", XANADU),
 	}
 	for instance in scene_root.get_children():
 		if instance is MultiMeshInstance3D and finishes.has(instance.material_override):
 			instance.material_override = finishes[instance.material_override]
 			var mesh_name := str(instance.name)
-			if mesh_name.begins_with("fern_") or mesh_name.begins_with("hydrangea_"):
+			if mesh_name.begins_with("fern_") or mesh_name.begins_with("hydrangea_") or mesh_name.begins_with("xanadu_"):
 				instance.visibility_range_end = 89.0
 
 
@@ -223,6 +257,7 @@ func _foliage_material(label: String, texture: Texture2D, flowers := false, flow
 	material.set_shader_parameter("leaf_spray", texture)
 	material.set_shader_parameter("flowers", flowers)
 	material.set_shader_parameter("flower_tint", flower_tint)
+	material.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
 	return material
 
 
@@ -233,6 +268,21 @@ func _finish_lights() -> void:
 		if instance is MultiMeshInstance3D and instance.material_override == materials["street_halo"]:
 			instance.material_override = glow
 			instance.visibility_range_end = 105.0
+
+
+func _finish_canvas() -> void:
+	var canvas := ShaderMaterial.new()
+	canvas.shader = preload("res://assets/shaders/jabuticabeiras/awning.gdshader")
+	canvas.set_shader_parameter("shop_finishes", Masonry.SHOP_FINISHES)
+	var market_canvas := canvas.duplicate() as ShaderMaterial
+	market_canvas.set_shader_parameter("colored_canvas", true)
+	market_canvas.set_shader_parameter("fabric_dye", Color("963c31"))
+	for node in scene_root.get_children():
+		if node is MultiMeshInstance3D:
+			if node.material_override == materials["awning_cloth"]:
+				node.material_override = canvas
+			elif node.material_override == materials["awning_market"]:
+				node.material_override = market_canvas
 
 
 func _frontage(facades: RefCounted, lots: Array, side: float) -> void:
@@ -263,6 +313,29 @@ func _facade_yaw(station: float, side: float) -> float:
 	return atan2(inward.x, inward.y)
 
 
+func _terraced_gardens(masonry: Masonry) -> void:
+	var structure := Architecture.new(self, masonry)
+	for plot: Vector4 in [Vector4(53.8, -1, 2.81, 0.85), Vector4(59.1, -1, 2.59, 0.66),
+			Vector4(56.3, 1, 2.38, 0.61), Vector4(111.4, -1, 2.91, 0.74),
+			Vector4(130.0, 1, 2.76, 0.82), Vector4(68.2, 1, 2.02, 0.56)]:
+		var setback := plot.y * (Layout.half_width(plot.x) + Layout.SIDEWALK_WIDTH + 0.48)
+		var yaw := _facade_yaw(plot.x, plot.y)
+		var frame := Transform3D(Basis(Vector3.UP, yaw), _surface_position(plot.x, setback))
+		masonry.begin(frame)
+		structure.rubble_wall(Vector3(0, plot.w * 0.36, 0), plot.z, plot.w, 0.38, int(plot.x * 121.0))
+		masonry.box(Vector3(0, plot.w * 0.29, -0.51), Vector3(plot.z - 0.10, plot.w * 0.62, 0.90),
+			Masonry.Finish.RUBBLE, Color("8b8879"))
+		add_box(frame * Vector3(0, plot.w * 0.70, -0.52), Vector3(plot.z - 0.10, 0.08, 0.87), "soil", false, yaw, false)
+		add_collision(frame * Vector3(0, plot.w * 0.28, -0.11), Vector3(plot.z, plot.w * 0.88, 0.62), yaw)
+		for plant in 3:
+			var x := (plant - 1.0) * (plot.z / 3.11)
+			var at := frame * Vector3(x, plot.w * 0.72, -0.56 - (plant % 2) * 0.21)
+			if plant == 1:
+				understory(at, 1.08, yaw + plot.x, false)
+			else:
+				xanadu(at, 1.17 + 0.19 * (plant % 2), yaw - plot.x + plant)
+
+
 func _install_plant_meshes() -> void:
 	var builder := TreeMesh.new()
 	for index in 3:
@@ -277,6 +350,8 @@ func _install_plant_meshes() -> void:
 	meshes["shrub"] = builder.build_shrub()
 	meshes["fern"] = builder.build_understory(true)
 	meshes["hydrangea"] = builder.build_understory(false)
+	meshes["climber"] = builder.build_climber()
+	meshes["xanadu"] = builder.build_xanadu()
 
 
 func _plants() -> void:
@@ -309,7 +384,7 @@ func _plants() -> void:
 			Vector3(58.5, -1, 0.80), Vector3(65.0, 1, 1.1), Vector3(98.7, 1, 0.95), Vector3(121.1, -1, 1.3)]:
 		var site := _surface_position(plant.x, plant.y * (Layout.half_width(plant.x) + 1.65))
 		planter(site, plant.z, plant.x)
-	for yard: Vector2 in [Vector2(56.9, -1.0), Vector2(66.9, 1.0), Vector2(116.6, 1.0)]:
+	for yard: Vector2 in [Vector2(66.9, 1.0), Vector2(116.6, 1.0)]:
 		var setback := Layout.half_width(yard.x) + Layout.SIDEWALK_WIDTH + 0.46
 		var site := _surface_position(yard.x, yard.y * setback)
 		var yaw := _facade_yaw(yard.x, yard.y)
@@ -329,11 +404,27 @@ func understory(site: Vector3, size: float, yaw: float, fern: bool) -> void:
 	add_instance(plant, plant, site, Vector3.ONE * size, yaw, false)
 
 
+func xanadu(site: Vector3, size: float, yaw: float) -> void:
+	add_instance("xanadu", "xanadu", site, Vector3.ONE * size, yaw, false)
+
+
+func climber(frame: Transform3D, path: PackedVector3Array) -> void:
+	var yaw := frame.basis.get_euler().y
+	for index in range(1, path.size()):
+		beam(frame * path[index - 1], frame * path[index], maxf(0.010, 0.027 - index * 0.002), "tree_bark")
+		if index >= 2:
+			var site := path[index - 1].lerp(path[index], 0.75)
+			var size := Vector3(1.24 + 0.21 * sin(index * 2.3), 0.91 + 0.12 * cos(index * 3.74), 1.12)
+			add_instance("climber", "climbing_flowers", frame * site, size, yaw + sin(index * 3.25) * 0.41, false)
+
+
 func _terminal_banks() -> void:
 	var bank_patches := [
 		Vector4(160.2, -12.7, 1.1, 4.0), Vector4(165.3, 9.18, 1.35, 6.0),
 		Vector4(170.5, 4.83, 1.41, 7.0), Vector4(167.18, -3.24, 1.03, 5.0),
 		Vector4(174.20, -12.1, 1.91, 6.0), Vector4(151.9, 13.6, 1.9, 5.0),
+		Vector4(167.7, -8.5, 2.33, 10.0), Vector4(172.2, 2.6, 2.1, 8.0),
+		Vector4(177.1, -2.7, 2.84, 11.0), Vector4(176.8, 10.6, 1.84, 7.0),
 		Vector4(-3.3, -9.38, 1.25, 5.0), Vector4(-8.1, 8.87, 1.40, 7.0),
 		Vector4(-12.8, -8.82, 1.73, 6.0),
 	]
@@ -426,6 +517,34 @@ func _verge_detail() -> void:
 		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		edge.visibility_range_end = 36.0
 		scene_root.add_child(edge)
+	_terminal_grass(material)
+
+
+func _terminal_grass(material: Material) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 67741
+	for bed: Vector4 in [Vector4(166.8, -6.8, 5.5, 2.1), Vector4(175.0, 3.3, 4.4, 3.25),
+			Vector4(168.2, 9.9, 4.6, 2.8), Vector4(-9.9, 6.6, 3.8, 2.7), Vector4(-13.2, -6.1, 4.5, 2.5)]:
+		for group in 49:
+			var spread := sqrt(rng.randf()) * Vector2.from_angle(rng.randf_range(0.0, TAU))
+			var site := _surface_position(bed.x + spread.x * bed.z, bed.y + spread.y * bed.w)
+			for leaf in 7:
+				var angle := rng.randf_range(0.0, TAU)
+				var toward := Vector3(cos(angle), 0.0, sin(angle))
+				var width := toward.cross(Vector3.UP) * rng.randf_range(0.012, 0.028)
+				var foot := site + toward * rng.randf_range(0.025, 0.14)
+				var height := rng.randf_range(0.12, 0.38) * (1.0 - spread.length() * 0.28)
+				var tip := foot + (Vector3.UP + toward * 0.52) * height
+				var color := Color("526045").lerp(Color("9d995e"), rng.randf())
+				_ground_triangle(surface, foot - width, foot + width, tip, color)
+	var bed_mesh := MeshInstance3D.new()
+	bed_mesh.name = "VegetacaoRasteiraDosLargos"
+	bed_mesh.mesh = surface.commit()
+	bed_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scene_root.add_child(bed_mesh)
 
 
 func _ground_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
@@ -474,16 +593,22 @@ func _utilities() -> void:
 		var site := _edge(station, -Layout.half_width(station) - 0.51, 0.11)
 		var height := 7.65 + 0.32 * sin(station * 0.19)
 		var cap := site + Vector3.UP * (height - 0.39)
-		add_instance("pole", "armature", site + Vector3.UP * (height * 0.5), Vector3(0.16, height, 0.16), PI * 0.25)
+		var timber := is_equal_approx(station, 29.8) or is_equal_approx(station, 98.8) or is_equal_approx(station, 150.1)
+		var finish := "utility_timber" if timber else "armature"
+		add_instance("pole", finish, site + Vector3.UP * (height * 0.5), Vector3(0.19, height, 0.18), PI * 0.25)
+		add_instance("tank", "window_sill", site + Vector3.UP * 0.095, Vector3(0.26, 0.20, 0.25), 0.0)
 		add_collision(site + Vector3.UP, Vector3(0.26, 2.2, 0.26))
 		var crossbar := Vector3(Layout.right(station).x, 0.0, Layout.right(station).y)
 		beam(cap - crossbar * 0.75, cap + crossbar * 0.75, 0.041, "zinc")
+		beam(cap - Vector3.UP * 0.38, cap + crossbar * 0.60, 0.020, "zinc")
 		for run: float in [-0.59, -0.08, 0.51]:
 			var connector := cap + crossbar * run + Vector3.UP * 0.125
 			add_instance("pole", "lens", connector - Vector3.UP * 0.045, Vector3(0.065, 0.19, 0.065), 0.0, false)
 			if previous.is_finite():
 				_span(previous + crossbar * run + Vector3.UP * 0.125, connector, 0.68 + absf(run) * 0.28)
 		previous = cap
+		if timber and station < 120.0:
+			_transformer(cap, crossbar, rotation_for_cross(station))
 		var arm := cap - Vector3.UP * 1.67
 		var light := arm + crossbar * 1.32 + Vector3.UP * 0.27
 		beam(arm, light, 0.033, "zinc")
@@ -494,6 +619,21 @@ func _utilities() -> void:
 		for side: float in [-1.0, 1.0]:
 			var connection := _edge(station - 1.7, side * (Layout.half_width(station) + 2.76), 4.82)
 			_span(cap + Vector3.UP * 0.17, connection, 0.26)
+
+
+func _transformer(cap: Vector3, crossbar: Vector3, yaw: float) -> void:
+	var center := cap - crossbar * 0.31 - Vector3.UP * 0.87
+	add_instance("tank", "zinc", center, Vector3(0.53, 0.61, 0.53), yaw)
+	for ring: float in [-0.29, 0.28]:
+		add_instance("tank", "dark_iron", center + Vector3.UP * ring, Vector3(0.57, 0.048, 0.57), yaw)
+	for index in 12:
+		var angle := TAU * index / 12.0
+		var outward := Vector3(sin(angle), 0.0, cos(angle))
+		add_box(center + outward * 0.255, Vector3(0.024, 0.43, 0.12), "zinc", false, angle, false)
+	for side: float in [-1.0, 1.0]:
+		var stud := center + Vector3.UP * 0.36 + crossbar * side * 0.13
+		add_instance("pole", "lens", stud, Vector3(0.056, 0.15, 0.057), 0.0, false)
+		beam(stud + Vector3.UP * 0.05, cap + crossbar * side * 0.43, 0.015, "cable")
 
 
 func rotation_for_cross(station: float) -> float:
@@ -568,9 +708,11 @@ func add_lamp(site: Vector3, radius: float, power: float, halo := 0.77) -> void:
 		scene_root.add_child(lamp)
 
 
-func lettering(message: String, position: Vector3, yaw: float, pixel_size: float, ink: Color, lit := false) -> void:
+func lettering(message: String, position: Vector3, yaw: float, pixel_size: float, ink: Color, lit := false,
+		font: Font = null) -> void:
 	add_label(message, position, yaw, pixel_size)
 	var label := scene_root.get_child(-1) as Label3D
+	label.font = font
 	label.modulate = ink
 	label.outline_size = 0
 	label.shaded = not lit

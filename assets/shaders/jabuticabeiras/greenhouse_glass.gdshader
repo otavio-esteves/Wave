@@ -11,7 +11,7 @@ void fragment() {
 	float grazing = 1.0 - facing;
 	float fresnel = 0.044 + 0.956 * grazing * grazing * grazing * grazing * grazing;
 	vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, normal);
-	vec3 sky = textureLod(cloud_map, street_cloud_uv(ray), 3.0 + COLOR.r * 2.0).rgb;
+	vec3 sky = street_cloud_color(cloud_map, ray, 2.0 + COLOR.r * 2.0);
 	float rim = smoothstep(0.28, 0.49, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
 	float runs = 0.52 + 0.25 * sin(UV.x * 52.4 + COLOR.r * 14.0) + 0.23 * cos(UV.x * 87.4 - UV.y * 5.1);
 	float stains = rim * (0.52 + 0.48 * runs) * (1.0 - UV.y * 0.42);

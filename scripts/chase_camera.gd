@@ -5,7 +5,8 @@ enum View { CHASE, HOOD, COCKPIT, BUMPER, HIGH_CHASE }
 const CHASE_SUBJECT_HEIGHT := 0.42
 const CHASE_SCREEN_HEIGHT := 0.718
 const REAR_BUMPER := Vector3(0.0, -0.208, 1.786)
-const COCKPIT_FOV := 77.0
+const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
+const COCKPIT_FOV := 87.0
 const PLAYER_MESH_LAYER := 1 << 19
 const REAR_BODY_CLEARANCE := 1.96
 
@@ -59,7 +60,7 @@ var _drift_follow := 0.0
 @export var look_return_speed: float = 2.2
 @export var corner_look_time := 0.24
 @export var horizon_lift := 0.055
-@export var cockpit_eye := Vector3(-0.335, 0.787, 0.305)
+@export var cockpit_eye := Cockpit.DRIVER_EYE
 
 @onready var target: PlayerCar = $"../PlayerCar"
 @onready var arm: SpringArm3D = $SpringArm3D
@@ -321,7 +322,7 @@ func finish_camera_step(delta: float) -> void:
 		if compression_cut:
 			camera.reset_physics_interpolation()
 	else:
-		_set_player_in_frame(not _rear_view)
+		_set_player_in_frame(is_cockpit_view() or not _rear_view)
 	if _camera_cut:
 		reset_physics_interpolation()
 		_camera_cut = false
@@ -337,7 +338,7 @@ func _set_player_in_frame(visible_from_camera: bool) -> void:
 
 
 func is_cockpit_view() -> bool:
-	return view == View.COCKPIT and not _rear_view
+	return view == View.COCKPIT
 
 
 func _frame_chase_subject() -> void:
@@ -434,21 +435,26 @@ func _close_view(delta: float, speed_ratio: float, jolt: float, chassis_grade: f
 	var driver_pose := target.global_transform
 	var seat := view == View.COCKPIT
 	var rear_check := extended_views and _rear_view
-	if rear_check:
+	if rear_check and not seat:
 		var rear_eye := driver_pose * Vector3(0.0, 0.88, 1.48)
 		global_transform = Transform3D(Basis(Vector3.UP, target.get_heading()), rear_eye)
 		fov = 76.0
 	elif seat:
 		var shift := Vector2(target.get_longitudinal_acceleration() * 0.0034, target.get_lateral_acceleration() * -0.0039)
-		_eye_offset = _eye_offset.lerp(shift.limit_length(0.038), 1.0 - exp(-8.0 * delta))
+		_eye_offset = _eye_offset.lerp(shift.limit_length(0.026), 1.0 - exp(-8.0 * delta))
 		eye = cockpit_eye + Vector3(_eye_offset.y, jolt * 0.008, _eye_offset.x)
+		if rear_check:
+			# Lean over the right shoulder to clear the driver's head restraint.
+			eye += Vector3(0.25, 0.016, 0.045)
 		var posture := _body.global_basis.orthonormalized().get_euler()
 		var head_pitch := chassis_grade + (posture.x - chassis_grade) * 0.38
 		var horizon := Vector2(head_pitch, posture.z * 0.28)
 		_head_angles = horizon if _camera_cut else _head_angles.lerp(horizon, 1.0 - exp(-12.0 * delta))
 		var head_basis := Basis.from_euler(Vector3(_head_angles.x, posture.y, _head_angles.y))
 		global_transform = Transform3D(head_basis, _body.to_global(eye))
-		fov = COCKPIT_FOV + speed_ratio * 1.8
+		var frame := get_viewport().get_visible_rect().size
+		var extra_width := maxf(1.0, frame.aspect() / (16.0 / 9.0))
+		fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(COCKPIT_FOV) * 0.5) * extra_width)) + speed_ratio * 1.8
 	else:
 		if view == View.BUMPER:
 			eye = Vector3(0.0, 0.07, -2.01)
@@ -457,12 +463,15 @@ func _close_view(delta: float, speed_ratio: float, jolt: float, chassis_grade: f
 		angles.z *= 0.35
 		global_transform = Transform3D(Basis.from_euler(angles), driver_pose * eye)
 	arm.spring_length = 0.0
-	var pitch := -0.091 if seat else (0.075 if view == View.BUMPER else 0.0)
+	var pitch := -0.153 if seat else (0.075 if view == View.BUMPER else 0.0)
 	if seat:
 		pitch += clampf((_preview_grade - chassis_grade) * 0.48, -0.065, 0.065) * _automatic_look
 	var apex := clampf(target.get_turn_rate() * 0.105 + _preview_yaw * 0.30, -0.088, 0.088) * _automatic_look * (1.0 - target.drift_amount)
 	var yaw := clampf(look_offset.x + apex, -1.7, 1.7) if seat else look_offset.x
-	arm.rotation = Vector3(0.0, PI, 0.0) if rear_check else Vector3(pitch + look_offset.y + jolt * 0.014, PI if _rear_view else yaw, 0.0)
+	if rear_check:
+		arm.rotation = Vector3(-0.046 if seat else 0.0, PI, 0.0)
+	else:
+		arm.rotation = Vector3(pitch + look_offset.y + jolt * 0.014, PI if _rear_view else yaw, 0.0)
 	camera.position = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
 	camera.fov = fov if _camera_cut and extended_views else lerpf(camera.fov, fov, 1.0 - exp(-follow_speed * delta))

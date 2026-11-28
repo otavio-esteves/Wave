@@ -25,23 +25,23 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	box.add_child(title)
-	for key: String in ["fullscreen", "vsync", "shadows", "antialiasing", "material_detail", "city_lod", "city_detail_extended", "adaptive_3d", "post_effects", "cinematic_effects"]:
+	var labels := {
+		"fullscreen": "Tela cheia",
+		"vsync": "Sincronização vertical",
+		"shadows": "Sombras",
+		"antialiasing": "Suavizar contornos (MSAA 2×)",
+		"material_detail": "Detalhe dos materiais",
+		"post_effects": "Reflexos e pós-processamento",
+	}
+	for key: String in labels:
 		var toggle := CheckButton.new()
 		toggle.name = key
-		toggle.text = {"fullscreen": "Tela cheia", "vsync": "Sincronização vertical", "shadows": "Sombras", "antialiasing": "Suavizar contornos (MSAA 2×)", "material_detail": "Detalhe dos materiais", "city_lod": "Simplificar prédios e vegetação distantes", "city_detail_extended": "Detalhes urbanos por mais distância", "adaptive_3d": "Resolução 3D adaptativa na Vila", "post_effects": "Brilho e pós-processamento", "cinematic_effects": "Luz indireta e névoa no rally"}[key]
-		if key == "city_detail_extended":
-			toggle.tooltip_text = "Mantém prédios e vegetação detalhados por mais distância. Exige mais desempenho e só tem efeito com a simplificação distante ligada."
-		if key == "adaptive_3d":
-			toggle.tooltip_text = "Reduz a resolução do cenário em trechos pesados para ajudar a sustentar 30 FPS."
-		if key == "cinematic_effects":
-			toggle.disabled = RenderingServer.get_current_rendering_method() != "forward_plus"
-			toggle.tooltip_text = "Cosméticos opcionais disponíveis ao iniciar com Forward+."
+		toggle.text = labels[key]
 		toggle.button_pressed = WaveSettings.graphics[key]
 		_toggles[key] = toggle
 		box.add_child(toggle)
 		toggle.toggled.connect(func(enabled: bool) -> void:
 			WaveSettings.set_graphics(key, enabled)
-			_update_city_detail_toggle()
 		)
 		if first_control == null:
 			first_control = toggle
@@ -71,7 +71,6 @@ func _ready() -> void:
 		WaveSettings.set_graphics("resolution", resolution.get_item_text(index))
 	)
 	box.add_child(resolution)
-	_update_city_detail_toggle()
 	var quality := Button.new()
 	quality.name = "Quality"
 	quality.text = "Qualidade · 1080p"
@@ -118,11 +117,6 @@ func _ready() -> void:
 	box.add_child(back)
 
 
-func _update_city_detail_toggle() -> void:
-	if _toggles.has("city_detail_extended"):
-		_toggles["city_detail_extended"].disabled = not WaveSettings.graphics["city_lod"]
-
-
 func _update_panel_height() -> void:
 	_scroll.custom_minimum_size.y = clampf(get_viewport().get_visible_rect().size.y - 60.0, 300.0, 600.0)
 
@@ -142,7 +136,6 @@ func _sync_controls() -> void:
 	for index in fps_limit.item_count:
 		if fps_limit.get_item_id(index) == WaveSettings.graphics["fps_limit"]:
 			fps_limit.select(index)
-	_update_city_detail_toggle()
 
 
 func close() -> void:

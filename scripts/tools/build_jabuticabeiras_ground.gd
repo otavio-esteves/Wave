@@ -3,13 +3,15 @@ extends RefCounted
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const RoadSurface = preload("res://scripts/tools/build_jabuticabeiras_road_surface.gd")
 const FINISH = preload("res://assets/shaders/jabuticabeiras/pavement.gdshader")
-const ASPHALT = preload("res://assets/textures/jabuticabeiras/asfalto-brita.png")
+const ASPHALT = preload("res://assets/textures/jabuticabeiras/asfalto-brita-diurno.png")
+const ROAD_FINISHES = preload("res://assets/textures/jabuticabeiras/materiais-da-pista.png")
 const CONCRETE = preload("res://assets/textures/neighborhood/limestone-albedo.res")
 const CONCRETE_NORMAL = preload("res://assets/textures/neighborhood/limestone-normal.res")
 const GRASS = preload("res://assets/textures/jabuticabeiras/grama-do-largo.png")
+const WOODLAND = preload("res://assets/textures/figueiras/mata-da-serra.png")
 const PAVERS = preload("res://assets/textures/neighborhood/pavers-albedo.res")
 const BASALT = preload("res://assets/textures/jabuticabeiras/basalto-assentado.png")
-const SKY = preload("res://assets/textures/jabuticabeiras/ceu-apos-garoa.png")
+const SKY = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
 
 # Each pair is the station and half-width of a driveway apron. The crossing
 # has lowered curbs on both sides in the same physical and rendered mesh.
@@ -30,7 +32,7 @@ var _support := PackedVector3Array()
 
 func build(parent: Node3D) -> void:
 	_finishes.assign([
-		_finish("Asfalto", ASPHALT, RoadSurface.relief_for(ASPHALT, 2.04), Color("c4cbce"), 0.56, 0),
+		_finish("Asfalto", ASPHALT, RoadSurface.relief_for(ASPHALT, 1.64), Color("cbc8c2"), 0.32, 0),
 		_finish("Calcada", CONCRETE, CONCRETE_NORMAL, Color("a99f8e"), 0.61, 1),
 		_finish("MeioFio", CONCRETE, CONCRETE_NORMAL, Color("948d80"), 0.70, 2),
 		_finish("Terreno", GRASS, RoadSurface.relief_for(GRASS, 1.05, 512), Color("c0c4aa"), 0.54, 3),
@@ -38,6 +40,12 @@ func build(parent: Node3D) -> void:
 		_finish("Basalto", BASALT, CONCRETE_NORMAL, Color("cbc2ac"), 0.63, 5),
 		_finish("PedraPortuguesa", BASALT, CONCRETE_NORMAL, Color("c6c0ad"), 0.72, 6),
 	])
+	var road_normal := RoadSurface.relief_for(ROAD_FINISHES, 1.37)
+	for kind: int in [0, 1, 2]:
+		_finishes[kind].set_shader_parameter("road_finishes", ROAD_FINISHES)
+		_finishes[kind].set_shader_parameter("road_finishes_normal", road_normal)
+		_finishes[kind].set_shader_parameter("has_road_finishes", true)
+	_finishes[3].set_shader_parameter("woodland_map", WOODLAND)
 	var station := -24.0
 	var row := _section(station)
 	while station < Layout.LENGTH + 24.0:
@@ -91,14 +99,15 @@ func _finish(label: String, albedo: Texture2D, normal: Texture2D, tint: Color, s
 func _finish_at(band: int, station: float) -> int:
 	if station < 0.0 or station >= Layout.LENGTH:
 		return 3
-	if band in [7, 10] and (station < 10.0 or station >= 146.0):
+	if band in [7, 10] and (station < 10.0 or station >= 146.0 or (station >= 11.0 and station < 34.0)):
 		return 5
-	if band in [4, 13] and ((station >= 10.0 and station < 38.0) or station >= 143.0):
+	if band in [4, 13] and ((station >= 10.0 and station < 38.0) or (station >= 49.0 and station < 64.0) or station >= 143.0):
 		return 6
-	if band == 3 and (station < 9.0 or (station >= 50.0 and station < 63.0)):
+	if band == 3 and (station < 9.0 or (station >= 22.0 and station < 31.0)
+			or (station >= 50.0 and station < 63.0) or (station >= 109.0 and station < 116.0)):
 		return 5
 	if band == 14 and ((station >= 11.0 and station < 21.0) or (station >= 88.0 and station < 100.0)
-			or station >= 146.0):
+			or (station >= 124.0 and station < 134.0) or station >= 146.0):
 		return 5
 	return BANDS[band]
 

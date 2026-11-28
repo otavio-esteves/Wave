@@ -11,6 +11,9 @@ var _viewport: SubViewport
 var _camera: Camera3D
 var _remaining := 0.0
 var _interval := 1.0 / 23.0
+var _capture_age := 0.0
+var _last_eye := Transform3D.IDENTITY
+var _last_projection := Projection()
 
 
 func configure(materials: Array[ShaderMaterial], enabled: bool, quality: bool) -> void:
@@ -18,6 +21,7 @@ func configure(materials: Array[ShaderMaterial], enabled: bool, quality: bool) -
 	for material in _materials:
 		material.set_shader_parameter("use_street_reflection", false)
 	_remaining = 0.0
+	_capture_age = 1.0
 	set_process(enabled)
 	if not enabled:
 		if _viewport != null:
@@ -26,9 +30,9 @@ func configure(materials: Array[ShaderMaterial], enabled: bool, quality: bool) -
 	if _viewport == null:
 		_create_view()
 	_viewport.size = Vector2i(512, 288) if quality else Vector2i(288, 162)
-	_camera.far = 164.0 if quality else 104.0
+	_camera.far = 146.0 if quality else 83.0
 	_camera.cull_mask = CAPTURE_LAYER | VEHICLE_LAYER if quality else CAPTURE_LAYER
-	_interval = 1.0 / (30.0 if quality else 17.0)
+	_interval = 1.0 / (24.0 if quality else 12.0)
 
 
 func _create_view() -> void:
@@ -58,14 +62,21 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_remaining -= delta
+	_capture_age += delta
 	if _remaining > 0.0:
 		return
 	var main := get_viewport().get_camera_3d()
 	if main == null:
 		return
 	var eye := main.get_camera_transform()
-	var site := Layout.coordinates(Vector2(eye.origin.x, eye.origin.z))
-	var station := clampf(site.y + 3.0, 0.5, Layout.LENGTH - 0.5)
+	var projection := main.get_camera_projection()
+	if _capture_age < 0.28 and eye.is_equal_approx(_last_eye) and projection == _last_projection:
+		_remaining = _interval
+		return
+	var forward := -eye.basis.z
+	var look_ahead := eye.origin + forward * 6.3
+	var site := Layout.coordinates(Vector2(look_ahead.x, look_ahead.z))
+	var station := clampf(site.y, 0.5, Layout.LENGTH - 0.5)
 	var left_to_right := Layout.right(station)
 	var across := Vector3(left_to_right.x, 0.0, left_to_right.y)
 	var along := Layout.position_at(station + 0.48, 0.0) - Layout.position_at(station - 0.48, 0.0)
@@ -81,7 +92,11 @@ func _process(delta: float) -> void:
 	var matrix := _camera.get_camera_projection() * Projection(_camera.get_camera_transform().affine_inverse())
 	for material in _materials:
 		material.set_shader_parameter("street_reflection_matrix", matrix)
+		material.set_shader_parameter("street_reflection_plane", Vector4(normal.x, normal.y, normal.z, plane.d))
 		material.set_shader_parameter("use_street_reflection", true)
+	_last_eye = eye
+	_last_projection = projection
+	_capture_age = 0.0
 	_remaining = _interval
 
 

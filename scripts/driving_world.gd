@@ -1,9 +1,7 @@
 class_name DrivingWorld
 extends Node3D
 
-@export var world_title: String = "PISTA DE TESTES"
-@export_file("*.tscn") var alternate_scene: String = "res://scenes/city/drive_neighborhood.tscn"
-@export var alternate_scene_label: String = "Passear no bairro"
+@export var world_title: String
 var _graphics_lights: Array[DirectionalLight3D] = []
 var _lights_cached := false
 

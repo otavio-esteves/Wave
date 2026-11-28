@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
+const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
 const M = Masonry.Finish
 const STONE := Color("a8a195")
 const BASALT := Color("817e72")
@@ -23,17 +24,17 @@ func build(point: Vector3, yaw: float) -> void:
 	_terrace()
 	_pavilion(Vector3(5.42, 0.33, -4.20))
 	_garden()
+	_upper_walk()
 
 
 func _terrace() -> void:
 	# Follow the old vehicle boundary with a low wall and a light railing. The
 	# middle parapet stays low enough to see the hamlet from the road.
 	_street.add_collision(_frame * Vector3(0.0, 0.46, 0.0), Vector3(34.0, 1.03, 0.68), _frame.basis.get_euler().y)
+	var structure := Architecture.new(_street, _masonry)
 	for wing: float in [-1.0, 1.0]:
-		_masonry.box(Vector3(wing * 11.2, 0.39, 0.0), Vector3(11.6, 0.93, 0.71), M.STONE, BASALT)
-		_masonry.box(Vector3(wing * 11.2, 0.88, 0.0), Vector3(11.65, 0.14, 0.83), M.STONE, STONE)
-	_masonry.box(Vector3(0.0, 0.28, 0.0), Vector3(11.0, 0.75, 0.71), M.STONE, BASALT)
-	_masonry.box(Vector3(0.0, 0.69, 0.0), Vector3(10.7, 0.13, 0.85), M.STONE, STONE)
+		structure.rubble_wall(Vector3(wing * 11.2, 0.38, 0.0), 11.60, 0.93, 0.71, int(141.0 * wing))
+	structure.rubble_wall(Vector3(0.0, 0.27, -0.01), 10.91, 0.76, 0.71, 66721)
 	for index in 6:
 		var x := [-13.1, -8.94, -5.18, 5.18, 8.94, 13.1][index] as float
 		var high := 1.28 if index in [2, 3] else 1.54
@@ -178,6 +179,19 @@ func _garden() -> void:
 			_masonry.box(Vector3(x, y, -3.88), Vector3(2.06, 0.089, 0.044), M.WOOD, TIMBER)
 		for leg: float in [-0.76, 0.76]:
 			_masonry.box(Vector3(x + leg, 0.43, -3.70), Vector3(0.074, 0.33, 0.41), M.METAL, TRIM)
+
+
+func _upper_walk() -> void:
+	var gallery := _frame * Transform3D(Basis(Vector3.UP, -0.13), Vector3(-9.48, 0.28, -5.20))
+	_masonry.begin(gallery)
+	var architecture := Architecture.new(_street, _masonry)
+	architecture.arcade(gallery, 5.44, 1.66, 0.16, 2.60, 2, Color("bdb09a"), STONE, false)
+	architecture.street_gable(0.0, 5.96, 2.78, 1.87, 2.65, 1.42, Color("bdb19c"), STONE)
+	architecture.rubble_wall(Vector3(-2.58, 0.26, -0.73), 1.22, 0.45, 0.46, 8761)
+	architecture.rubble_wall(Vector3(2.46, 0.32, -0.71), 1.42, 0.56, 0.44, 6234)
+	for x: float in [-2.74, -1.96, 1.92, 2.48, 2.97]:
+		_street.xanadu(gallery * Vector3(x, 0.32, -0.94), 1.35 + 0.15 * sin(x), _frame.basis.get_euler().y + x)
+	_masonry.begin(_frame)
 
 
 func _iron_ring(center: Vector3, width: float, height: float, segments: int, thickness: float) -> void:

@@ -2,19 +2,27 @@ extends RefCounted
 
 # All opaque construction within a sector shares one atlas and draw.
 # UV2.x selects the finish and UV2.y carries the occlusion at the joint.
-enum Finish { PLASTER, BRICK, STONE, TILE, WOOD, CERAMIC, METAL, GLASS, LIGHT }
+enum Finish {
+	PLASTER, BRICK, STONE, TILE, WOOD, CERAMIC, METAL, GLASS, LIGHT, CURTAIN_GLASS, SHUTTER, FASCIA,
+	RUBBLE, WORN_LIME, PAINTED_JOINERY, AGED_TILE, SHOP_TILE, SHOP_CONCRETE, PRODUCE,
+}
 
 const SHADER = preload("res://assets/shaders/jabuticabeiras/masonry.gdshader")
-const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-apos-garoa.png")
+const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
+const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
 const TEXTURES := "res://assets/textures/neighborhood/"
 const TILE = preload("res://assets/textures/jabuticabeiras/ladrilho-hidraulico.png")
 const WALL = preload("res://assets/textures/jabuticabeiras/reboco-mineral.png")
 const BRICK = preload("res://assets/textures/jabuticabeiras/tijolo-aparente.png")
 const ROOF = preload("res://assets/textures/jabuticabeiras/telha-colonial.png")
+const SHOP_FINISHES = preload("res://assets/textures/jabuticabeiras/materiais-do-comercio.png")
+const FRONTAGE_REFLECTION = preload("res://assets/textures/jabuticabeiras/sobrados.png")
+const CONSTRUCTION = preload("res://assets/textures/jabuticabeiras/materiais-da-encosta.png")
 const TEXTURE_SIZE := 384
 const PADDING := 12
 const SECTOR_LENGTH := 26.0
-const REPEATS := [0.64, 0.76, 0.68, 0.51, 0.86, 1.25, 1.1, 1.0, 1.0]
+const REPEATS := [0.64, 0.76, 0.68, 0.51, 0.86, 1.25, 1.1, 1.0, 1.0, 0.64, 0.91, 0.82,
+	0.60, 0.55, 0.73, 0.60, 2.63, 0.76, 4.5]
 
 var _surface: SurfaceTool
 var _frame := Transform3D.IDENTITY
@@ -27,6 +35,17 @@ func _init() -> void:
 	_material.shader = SHADER
 	_material.set_shader_parameter("atlas_tile", Vector2(TEXTURE_SIZE, PADDING))
 	_material.set_shader_parameter("street_sky", CLOUDS)
+	_material.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
+	_material.set_shader_parameter("shop_finishes", SHOP_FINISHES)
+	_material.set_shader_parameter("opposite_frontage", FRONTAGE_REFLECTION)
+	_material.set_shader_parameter("construction_surfaces", CONSTRUCTION)
+	var construction_normal := CONSTRUCTION.get_image()
+	if construction_normal.is_compressed():
+		construction_normal.decompress()
+	construction_normal.clear_mipmaps()
+	construction_normal.bump_map_to_normal_map(1.28)
+	construction_normal.generate_mipmaps(true)
+	_material.set_shader_parameter("construction_normal", ImageTexture.create_from_image(construction_normal))
 	_material.set_shader_parameter("finishes", _atlas_of([
 		WALL, BRICK,
 		preload("res://assets/textures/jabuticabeiras/basalto-assentado.png"),
@@ -70,6 +89,26 @@ func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion
 	quad(e, a, d, h, finish, color, occlusion)
 	quad(d, c, g, h, finish, color, occlusion)
 	quad(e, f, b, a, finish, color, occlusion * 0.75)
+
+
+func eased_box(center: Vector3, size: Vector3, radius: float, finish: Finish, color: Color, occlusion := 1.0) -> void:
+	var corners := [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]
+	var half := size * 0.5
+	var back := PackedVector3Array()
+	var shoulder := PackedVector3Array()
+	var face := PackedVector3Array()
+	for corner: Vector2 in corners:
+		var outer := corner * Vector2(half.x, half.y)
+		var inner := outer - corner * radius
+		back.append(center + Vector3(outer.x, outer.y, -half.z))
+		shoulder.append(center + Vector3(outer.x, outer.y, half.z - radius))
+		face.append(center + Vector3(inner.x, inner.y, half.z))
+	for edge in 4:
+		var next := (edge + 1) % 4
+		quad(back[edge], back[next], shoulder[next], shoulder[edge], finish, color, occlusion)
+		quad(shoulder[edge], shoulder[next], face[next], face[edge], finish, color, occlusion)
+	quad(face[0], face[1], face[2], face[3], finish, color, occlusion)
+	quad(back[1], back[0], back[3], back[2], finish, color, occlusion)
 
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, finish: Finish, color: Color, occlusion := 1.0) -> void:

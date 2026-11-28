@@ -2,8 +2,8 @@ extends RefCounted
 
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const BOUNDS := Rect2(-30.0, -181.0, 70.0, 207.0)
-const PIXELS_PER_METER := 6
-const SIZE := Vector2i(420, 1242)
+const PIXELS_PER_METER := 8
+const SIZE := Vector2i(70, 207) * PIXELS_PER_METER
 const CONTACT_RANGE := 1.08
 
 var _sunlight := PackedByteArray()

@@ -3,8 +3,9 @@ extends RefCounted
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const Ground = preload("res://scripts/tools/build_jabuticabeiras_ground.gd")
 const BakedMultiMesh = preload("res://scripts/city/baked_multimesh.gd")
+const SurfaceBake = preload("res://scripts/tools/build_jabuticabeiras_shadows.gd")
 const BOUNDS := Rect2(-20, -171, 46, 184)
-const SIZE := Vector2i(276, 1104)
+const SIZE := Vector2i(46, 184) * SurfaceBake.PIXELS_PER_METER
 const SUN_DEPTH := 45.0
 
 var _projection := PackedByteArray()
@@ -18,7 +19,7 @@ func bake(map: Node3D, space: PhysicsDirectSpaceState3D, mask: int, rays: Packed
 	_query.hit_back_faces = true
 	_projection.resize(SIZE.x * SIZE.y)
 	var walls := _masonry_occlusion(rays)
-	_leaf_impressions(map)
+	_vegetation_impressions(map)
 	var source := PackedByteArray()
 	source.resize(walls.size())
 	for index in walls.size():
@@ -55,12 +56,17 @@ func _masonry_occlusion(rays: PackedVector3Array) -> PackedByteArray:
 	return visibility
 
 
-func _leaf_impressions(map: Node3D) -> void:
+func _vegetation_impressions(map: Node3D) -> void:
 	var masks: Dictionary[Texture2D, Image] = {}
 	for node in map.get_children():
 		if not node is MultiMeshInstance3D:
 			continue
 		var label := str(node.name)
+		if label.begins_with("bark_") or label.begins_with("ipe_boughs_"):
+			var wood := node.multimesh as BakedMultiMesh
+			for tree in wood.instance_transforms:
+				_trunk_impression(node.transform * tree)
+			continue
 		if not label.begins_with("crown_") and not label.begins_with("ipe_crown_"):
 			continue
 		var finish := node.material_override as ShaderMaterial
@@ -84,6 +90,28 @@ func _leaf_impressions(map: Node3D) -> void:
 				var b := tri[index + 1]
 				var c := tri[index + 2]
 				_triangle(coordinates[a], coordinates[b], coordinates[c], uv[a], uv[b], uv[c], masks[foliage], opacity)
+
+func _trunk_impression(tree: Transform3D) -> void:
+	var scale := tree.basis.get_scale().abs()
+	var base := _project(tree.origin + Vector3.UP * 0.045)
+	var upper := _project(tree * Vector3(0.015, 0.56, 0.0))
+	var segment := upper - base
+	var span := segment.length_squared()
+	if span < 0.1:
+		return
+	var root_radius := scale.x * 0.030 * SurfaceBake.PIXELS_PER_METER
+	var margin := Vector2.ONE * (root_radius + 1.0)
+	var first := Vector2i((base.min(upper) - margin).floor()).clamp(Vector2i.ZERO, SIZE)
+	var last := Vector2i((base.max(upper) + margin).ceil()).clamp(Vector2i.ZERO, SIZE)
+	for y in range(first.y, last.y):
+		for x in range(first.x, last.x):
+			var point := Vector2(x + 0.5, y + 0.5) - base
+			var fraction := clampf(point.dot(segment) / span, 0.0, 1.0)
+			var distance := (point - segment * fraction).length()
+			var radius := root_radius * lerpf(1.0, 0.37, fraction)
+			var coverage := 1.0 - smoothstep(radius * 0.60, radius + 0.74, distance)
+			var index := y * SIZE.x + x
+			_projection[index] = maxi(_projection[index], roundi(coverage * 239.0))
 
 
 func _alpha_image(texture: Texture2D) -> Image:
