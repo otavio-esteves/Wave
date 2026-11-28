@@ -1,0 +1,78 @@
+{
+  "generator": "OpenAI ImageGen",
+  "assets": [
+    {
+      "files": [
+        "vinil.jpg",
+        "carpete.jpg"
+      ],
+      "prompt": "Create a production texture atlas for a 1993 Brazilian economy car interior, square 1024x1024, EXACT 2 by 2 grid of four equal seamless square material macro photographs, completely filling image, NO gutters or dividers. Top left: charcoal blue-grey jacquard automotive seat fabric with narrow repeating light grey and desaturated blue horizontal broken stripes, tiny black and grey checker motif woven in thin bands, historic early-1990s Gol cloth. Top right: medium charcoal pebbled molded vinyl dashboard with delicate irregular pebble grain, no pattern or stripes. Bottom left: dark grey finely ribbed velour seat bolster fabric, closely spaced vertical corded ribs. Bottom right: dark charcoal short-pile woven automotive floor carpet flecked with muted grey. All photographed orthographically flat, evenly lit diffuse albedo, edge-to-edge, uniform exposure. No objects, writing, seams, vignettes, shine or perspective."
+    },
+    {
+      "files": [
+        "farol.jpg",
+        "seta.jpg",
+        "lanterna.jpg",
+        "re.jpg"
+      ],
+      "prompt": "Create a texture sheet of optical inserts for the lights of an early-1990s Brazilian hatchback. Technical product macrophotography, orthographic front view, unlit with neutral studio illumination. Exact 2x2 grid of equal square swatches, edge to edge, no borders or margins. Top left: entire rectangular classic H4 glass headlamp optical compartment filling the square, silver concave chrome reflector bowl, concentric stamped reflective facets, central bulb shield, bright irregular silver caustics and vertical clear fluted glass with coarser prism zones on lower half; only optical area no housing. Top right: honey amber turn signal prismatic molded lens, deep amber edges, silver bulb reflection showing underneath the tiny interlocking pyramid facets. Bottom left: classic ruby-red tail light compartment with Fresnel concentric rings around central bulb and rectangular catadioptric prisms around perimeter, rich wine red shadow and glossy red filleted facets. Bottom right: clear almost colorless reversing light with fine vertical prism strips over faceted bright and dark silver reflector. The swatches will be UV mapped and stretched to real vehicle lamp proportions. Detailed optical depth, natural irregularity but manufactured precision, no writing, car, logos, screws, water drops, labels or frames."
+    },
+    {
+      "files": [
+        "vinil-painel.jpg",
+        "poliuretano.jpg",
+        "tecido-cinza.jpg",
+        "forro-perfurado.jpg"
+      ],
+      "prompt": "Create a very high resolution square PBR albedo atlas for a period 1993 Brazilian hatchback, photographic material capture, precise 2x2 grid, four seamless material samples exactly filling equal square quadrants edge to edge. No separators, frames, objects, lettering, directional gradients or cast shadows. Top left: uniformly illuminated medium warm graphite grey moulded dashboard vinyl with shallow fine irregular pebbling, a natural tiny rounded dendritic leatherette grain, completely matte, subtle high-low variation, not leather, frame covers 12 centimeters of material. Top right: charcoal black integral-skin polyurethane steering wheel grip, polished fine pores and flattened tiny grain from hands, slightly satiny graphite high points on near-black substrate, frame covers 7 cm of material, no stitching, no rim shape. Bottom left: classic period woven light grey-beige seat cloth, fine square weave with charcoal grey, soft cream and muted mauve flecks arranged as a tiny repeating diagonal pin-dot motif, like the original early-90s economical Brazilian VW upholstery, medium-light warm grey overall, no wide stripes, no large shapes. Frame covers a 20 cm square. Bottom right: bone grey perforated vinyl headlining from a 1990s compact car with an orderly offset grid of pinholes and very fine cloudy plastic grain, gently aged but clean, frame covers a 15 cm square. Precise, close focus scanned albedo color, even illumination. These will be tiled in a video game, realistic details under grazing light, no vignetting."
+    },
+    {
+      "files": [
+        "comandos-analogicos.jpg"
+      ],
+      "prompt": "Create a photorealistic PBR game texture sheet, square, exactly 2 by 2 grid, each tile fills one quadrant with no gutters or captions. Four independent orthographic front-facing macro product photographs of OEM parts from a well-kept early 1990s Brazilian economy hatchback. Neutral softly directional diffuse light from upper left, tactile dark graphite plastics, honest age with a few worn high points, high local definition, no harsh cast shadows, no perspective, no hands or scenery, no added border. TOP LEFT entire rectangular dashboard AIR VENT assembly, its outer charcoal moulded bezel fills the tile, ribbed vertical thumbwheel on far LEFT in a narrow channel, inset black louvers in centre crossed by four thin horizontal slats and five fine upright vanes, one small ridged black grip, strong optical depth, no chrome. TOP RIGHT entire front of a vintage low profile BLACK cassette car stereo, oblong LCD tuner with subtle olive digits '92.0', cassette slot on the right, narrow six preset keys along the bottom, black knurled volume knob at left, no logo. BOTTOM LEFT entire rectangular 1990s black heater control fascia with TWO thin horizontal mechanical slider tracks one above the other, off-white fan and airflow pictograms, fine blue-to-red temperature scale, original factory printing, no rotary dials. BOTTOM RIGHT isolated nearly flat top of a round dark gray gear knob from directly overhead, clearly engraved and ivory filled manual five-speed H shift pattern with 1 3 5 on top row, 2 4 R below; subtle radial perimeter wear, deep neutral backdrop. All four mechanical items fit just inside their tile. This square atlas is going to be cut and mapped to individual 3D components at dashboard scale."
+    },
+    {
+      "files": [
+        "painel-grafite.jpg",
+        "jacquard-serra.jpg",
+        "carpete-agulhado.jpg",
+        "courvin-grafite.jpg"
+      ],
+      "prompt": "Create a very high resolution square 2x2 PBR albedo material swatch atlas, photoreal macro scans for the interior of a preserved 1993 Brazilian economy hatchback. Four distinct edge-to-edge square patches all equal size, no gaps, no labels or border, flat diffuse cross-polarized illumination. Upper left: medium-dark warm slate gray (subtle warm charcoal, NOT tan) micro-grained molded dashboard vinyl, gently worn stippled random polymer skin, close focus on 16 cm of material, very fine, irregular, restrained contrast, no continuous leather cracks or long wrinkles. Upper right: historic heathered light grey taupe automotive seat jacquard over a 13 cm square, distinctly visible grey looped yarn with tiny broken colored dashes in muted burgundy, indigo, tan and steel blue, organized into narrow longitudinal broken stripes. Multicoloured thread lies inside the cloth, not painted on. Deep interstices between tightly packed sun-faded woolly yarns. Lower left: densely looped short-pile dark charcoal automotive floor carpet with grey-brown fibre tips and tiny irregular felt flecks. Lower right: plain unpatterned dark graphite smooth molded PVC seat side vinyl, subtle satin pressure creping and shallow small natural pores. Professional museum conservation material photography. Neutral realistic color, very uniform lighting and exposure throughout each quadrant; seamless tile intent, no distinct stains, folds, shadows, stripes across atlas boundaries, car parts, stitches, large objects or perspective."
+    },
+    {
+      "files": [
+        "tapete-canelado.jpg"
+      ],
+      "prompt": "A production videogame material scan, a single precisely orthographic top-down photograph to UV-map onto the top of an original early-1990s Brazilian compact car's dark graphite vulcanized rubber floor mat. Square image. The rubber fills the entire square to all four edges, no floor or border outside the rubber. About 20 thin vertical molded flutes turn 90 degrees along the top edge and follow an inset rounded rectangular perimeter channel, with a wider rectangular heel rest in the lower middle, worn fine diamond knurling and 3 horizontal lands. Fine satin rubber grain, pressed channels with softly beveled edges and very subtle grey rub marks from years of use. Average neutral medium-dark graphite, visibly brighter satin peaks on matte valleys. Cross-polarized diffuse studio scan, perfectly evenly lit, very gentle cavity shading. No lettering, text, logos, emblems, pedals, feet, mud, holes, perspective or hard shadows. Entire image is the rubber surface."
+    }
+  ],
+  "preparation": "Os revestimentos dos atlas e as lentes foram recortados em amostras individuais. As abas de tecido dos bancos usam a mesma mescla dos painéis centrais, cortada com o fio em outra direção. As costas usam vinil. As portas usam vinil prensado. O punho do câmbio usa o quadrante do seletor de marchas. A serigrafia do rádio, do aquecedor e do quadro de instrumentos é desenhada pelo projeto. O carimbo gravura-vidro.png é desenhado por build_hatch_prints.py. O emblema da buzina usa um disco de poliuretano, aro e letras modeladas.",
+  "tecido_dos_bancos": {
+    "arquivos": [
+      "jacquard-serra.jpg",
+      "jacquard-serra-relevo.png",
+      "courvin-grafite.jpg",
+      "courvin-grafite-relevo.png"
+    ],
+    "receita": "Amostras originais do atlas de 1993 recortadas a 512 px, com correção de albedo médio e transição do grão nas bordas. O contraste das fibras e a saturação dos fios coloridos foram reduzidos após comparação na câmera do motorista. O molde UV acompanha a fibra nos centros e vira nos rolos laterais. O courvin reveste a base e as costas."
+  },
+  "aro_moldado": {
+    "arquivos": ["aro-moldado.jpg", "aro-moldado-relevo.png"],
+    "fonte": "Amostra original gerada com OpenAI ImageGen",
+    "prompt": "A flat full-frame orthographic PBR material scan for a video game. A 12 cm x 8 cm surface sample of black integral-skin polyurethane molded steering wheel from a well-preserved 1993 car. Thin natural pebbled wrinkles flowing slightly diagonally and shallow branching grain valleys, small smooth islands burnished by years of hand contact alternating with intact pebbled polyurethane and a few very shallow rubbed streaks. Irregular 0.5 to 1.5mm cells, not a regular pattern. Neutral charcoal gray. Cross-polarized diffuse scan with completely uniform, even lighting, no cast shadow, no specular except tiny pore definition, no gradient, no vignetting. Fill every pixel with flat material, no objects, no rim shape, no seams, no cracks, no dirt, no labels, no borders, no inset. Photographic material detail for texture mapping. Landscape 3:2.",
+    "preparacao": "Do quadro original de 1536 por 1024 foi recortado o quadrado central de 1024 pixels e reduzido a 512 pixels. O tratamento de bake_wheel_grain nivelou a iluminação e fechou as bordas da repetição. build_hatch_relief.py deriva as normais e grava a rugosidade no alfa. No modelo, o grão segue o comprimento do aro e o polimento se concentra nas duas empunhaduras."
+  },
+  "poliuretano_moldado": {
+    "arquivos": [
+      "poliuretano-moldado.jpg",
+      "poliuretano-moldado-relevo.png"
+    ],
+    "fonte": "poliuretano.jpg",
+    "gerador": "scripts/tools/build_hatch_relief.py, função bake_wheel_grain",
+    "receita": "A iluminação de baixa frequência da amostra foi nivelada preservando a cor média. Uma faixa de 32 pixels de cada borda recebe o grão deslocado de meia largura ou altura para fechar a repetição dos puxadores."
+  },
+  "relevo_dos_materiais": "scripts/tools/build_hatch_relief.py deriva os mapas tangentes e a rugosidade das novas amostras. O tapete possui UVs próprias com apoio de calcanhar e canais sobre a peça moldada à curvatura do assoalho.",
+  "reflexos": "O gerador build_jabuticabeiras_car_reflections.gd fotografa a rua a cada 20 m entre as estações 13 e 153, salva oito panoramas em duas colunas e quatro linhas e integra cada hemisfério para gerar luz-da-cabine.png. O gerador build_hatch_windscreen.gd captura o novo painel e o interior em seis direções com transparência nas janelas."
+}
