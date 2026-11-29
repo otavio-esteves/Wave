@@ -6,6 +6,38 @@ const BALCONY := [
 ]
 
 
+static func round_bar(max_radius: float) -> ArrayMesh:
+	# Preserve the UV seam and both flat caps at each level. Every second
+	# point of the hexagon also belongs to the inscribed equilateral triangle.
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 1.0
+	cylinder.bottom_radius = 1.0
+	cylinder.height = 1.0
+	cylinder.radial_segments = 6
+	cylinder.rings = 0
+	var full := cylinder.get_mesh_arrays()
+	# CylinderMesh has two side rings including a UV seam, followed by
+	# separate cap rings. Each cap starts with its center vertex.
+	var stride := cylinder.radial_segments + 1
+	var indices := PackedInt32Array()
+	for left in range(0, cylinder.radial_segments, 2):
+		var right := left + 2
+		indices.append_array([left, right, left + stride, right, right + stride, left + stride])
+	var top := 2 * stride + 1
+	var bottom := top + stride + 1
+	indices.append_array([top, top + 4, top + 2, bottom, bottom + 2, bottom + 4])
+	# The close caps are flat with affine UVs. A rim fan covers each
+	# hexagon in four triangles without a center vertex.
+	var close: PackedInt32Array = full[Mesh.ARRAY_INDEX].slice(0, cylinder.radial_segments * 6)
+	for corner in range(1, cylinder.radial_segments - 1):
+		close.append_array([top, top + corner + 1, top + corner, bottom, bottom + corner, bottom + corner + 1])
+	full[Mesh.ARRAY_INDEX] = close
+	var mesh := ArrayMesh.new()
+	# MultiMesh's node scale excludes the scale of individual bars.
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, full, [], {0.5 * max_radius: indices})
+	return mesh
+
+
 static func install(meshes: Dictionary) -> void:
 	meshes["tiled_hip"] = _roof(true)
 	meshes["tiled_gable"] = _roof(false)

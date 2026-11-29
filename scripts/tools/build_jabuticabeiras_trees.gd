@@ -1,18 +1,22 @@
 extends "res://scripts/tools/street/tree_mesh.gd"
 
-const FoliageLOD = preload("res://scripts/tools/street/foliage_mesh_lod.gd")
 const GOLDEN_ANGLE := 2.39996323
 const OUTLINES := [
 	Vector3(0.37, 0.60, 0.35), Vector3(0.27, 0.68, 0.29), Vector3(0.42, 0.57, 0.32),
 ]
 const INNER_LEAF := Color("738b68")
 const OUTER_LEAF := Color("d4dfa3")
+# Compatibility selects LODs from the MultiMesh node transform. Scale the
+# error by the largest placement stored in each family’s instance buffer.
+const STREET_BARK_SCALE := 10.0
+const DISTANT_BARK_SCALE := 17.0
+
+var _stem_rings: Array[Vector2i] = []
 
 
 func build_street_tree(variant: int, flowering := false) -> Dictionary:
 	random.seed = 38311 + variant * 159 + int(flowering) * 643
-	bark = SurfaceTool.new()
-	bark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_begin_bark()
 	leaves = SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var spread: Vector3 = OUTLINES[variant]
@@ -44,10 +48,8 @@ func build_street_tree(variant: int, flowering := false) -> Dictionary:
 			tip.y += 0.056
 		_crown_limb(start, tip, outward, crown_center, rank, limb, flowering)
 	bark.generate_tangents()
-	bark.index()
 	leaves.index()
-	var crown := FoliageLOD.bake(leaves.commit().surface_get_arrays(0))
-	return {"bark": bark.commit(), "leaves": crown}
+	return {"bark": _finish_bark(STREET_BARK_SCALE), "leaves": leaves.commit()}
 
 
 func _root_flare(base: Vector3, variant: int) -> void:
@@ -112,8 +114,7 @@ func _crown_tuft(stem: Vector3, tip: Vector3, crown_center: Vector3, outward: Ve
 
 
 func build_distant_bark(variant: int) -> ArrayMesh:
-	bark = SurfaceTool.new()
-	bark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_begin_bark()
 	var drift := Vector3(variant * 0.037 - 0.039, 0.0, 0.021)
 	_stem(PackedVector3Array([Vector3.DOWN * 0.017, Vector3.UP * 0.12, drift + Vector3.UP * 0.34,
 		drift * 2.0 + Vector3.UP * 0.63, drift * 1.8 + Vector3.UP * 0.84]),
@@ -126,11 +127,61 @@ func build_distant_bark(variant: int) -> ArrayMesh:
 		var tip := Vector3(cos(bearing) * reach, 0.65 + 0.26 * level, sin(bearing) * reach)
 		var elbow := first.lerp(tip, 0.58) - Vector3.UP * 0.035
 		_stem(PackedVector3Array([first, elbow, tip]), PackedFloat32Array([0.011, 0.0048, 0.0018]), 5)
+	return _finish_bark(DISTANT_BARK_SCALE)
+
+
+func _begin_bark() -> void:
+	bark = SurfaceTool.new()
+	bark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_stem_rings.clear()
+
+
+func _finish_bark(placement_scale: float) -> ArrayMesh:
 	bark.index()
-	return bark.commit()
+	var arrays := bark.commit_to_arrays()
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var lods := {}
+	var previous_error := 0.0
+	var previous_count := indices.size()
+	for keep_trunk: bool in [true, false]:
+		var simplified := PackedInt32Array()
+		var error := 0.0
+		var offset := 0
+		for stem: Vector2i in _stem_rings:
+			var sides := stem.x
+			var first_column := 0
+			var split := 1 if keep_trunk and offset == 0 else 2
+			while first_column < sides:
+				# A four-sided branch still needs at least three sides.
+				var step := 1 if sides == 4 and first_column >= 2 else split
+				var last_column := mini(first_column + step, sides) - 1
+				for row in stem.y:
+					var start := offset + (row * sides + first_column) * 6
+					var end := offset + (row * sides + last_column) * 6
+					var a := indices[start]
+					var b := indices[start + 1]
+					var c := indices[end + 2]
+					var d := indices[end + 5]
+					simplified.append_array(PackedInt32Array([a, b, c, a, c, d]))
+					if start != end:
+						var lower := positions[indices[start + 5]]
+						var upper := positions[indices[start + 2]]
+						error = maxf(error, lower.distance_to(Geometry3D.get_closest_point_to_segment(lower, positions[a], positions[d])))
+						error = maxf(error, upper.distance_to(Geometry3D.get_closest_point_to_segment(upper, positions[b], positions[c])))
+				first_column = last_column + 1
+			offset += sides * stem.y * 6
+		if simplified.size() < previous_count:
+			previous_error = maxf(error * placement_scale, previous_error + 0.0001)
+			previous_count = simplified.size()
+			lods[previous_error] = simplified
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	return mesh
 
 
 func _stem(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, flare := 0.0) -> void:
+	_stem_rings.append(Vector2i(sides, path.size() - 1))
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -190,7 +241,7 @@ func build_understory(fern: bool) -> ArrayMesh:
 		var size := random.randf_range(0.22, 0.38) if fern else random.randf_range(0.17, 0.34)
 		_cluster(hinge, tilt, size, tint, (radial * 0.48 + Vector3.UP).normalized())
 	leaves.index()
-	return FoliageLOD.bake(leaves.commit().surface_get_arrays(0))
+	return leaves.commit()
 
 
 func build_climber() -> ArrayMesh:
@@ -207,7 +258,7 @@ func build_climber() -> ArrayMesh:
 		var tint := Color("b6b7a6").lerp(Color("e4dcc9"), random.randf())
 		_cluster(point, turn, random.randf_range(0.18, 0.29), tint, outward)
 	leaves.index()
-	return FoliageLOD.bake(leaves.commit().surface_get_arrays(0))
+	return leaves.commit()
 
 
 func build_xanadu() -> ArrayMesh:
@@ -221,7 +272,7 @@ func build_xanadu() -> ArrayMesh:
 		var tint := Color("b7c1ac").lerp(Color("e0e7c9"), 0.5 + 0.5 * cos(spray * 2.81))
 		_cluster(radial * 0.10 + Vector3.UP * 0.31, tilt, 0.40, tint, (Vector3.UP * 0.75 + radial).normalized())
 	leaves.index()
-	return FoliageLOD.bake(leaves.commit().surface_get_arrays(0))
+	return leaves.commit()
 
 
 func build_forest_crown(species: int) -> ArrayMesh:
@@ -245,14 +296,14 @@ func build_forest_crown(species: int) -> ArrayMesh:
 			var extent := random.randf_range(0.132, 0.196) * (1.07 if lobe < 7 else 0.96)
 			_cluster(point, inclination, extent, color, (point - crown).normalized(), false)
 	leaves.index()
-	return FoliageLOD.apply(leaves.commit(), 6)
+	# Every lobe stays present. The distant canopy already uses flat cards.
+	return leaves.commit()
 
 
 func build_hillside_araucaria(variant: int) -> Dictionary:
 	# Old araucárias have a bare straight trunk and a candelabra-shaped crown.
 	random.seed = 63183 + variant * 41
-	bark = SurfaceTool.new()
-	bark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_begin_bark()
 	leaves = SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var trunk := PackedVector3Array([Vector3.DOWN * 0.017, Vector3.UP * 0.061, Vector3.UP * 0.43,
@@ -277,9 +328,8 @@ func build_hillside_araucaria(variant: int) -> Dictionary:
 			_araucaria_cushion(needle_tip, direction, angle + fork * 0.81, upper)
 	_araucaria_cushion(trunk[-1], Vector3.BACK, variant * 1.33, true)
 	bark.generate_tangents()
-	bark.index()
 	leaves.index()
-	return {"bark": bark.commit(), "leaves": FoliageLOD.apply(leaves.commit(), 6)}
+	return {"bark": _finish_bark(DISTANT_BARK_SCALE), "leaves": leaves.commit()}
 
 
 func _araucaria_cushion(point: Vector3, direction: Vector3, angle: float, upper: bool) -> void:

@@ -6,6 +6,8 @@ const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const CAPTURE_LAYER := 1 << 13
 const VEHICLE_LAYER := 1 << 15
 
+var mirror_refreshed: Callable
+var waiting_for_capture := false
 var _materials: Array[ShaderMaterial] = []
 var _viewport: SubViewport
 var _camera: Camera3D
@@ -22,6 +24,7 @@ func configure(materials: Array[ShaderMaterial], enabled: bool, quality: bool) -
 		material.set_shader_parameter("use_street_reflection", false)
 	_remaining = 0.0
 	_capture_age = 1.0
+	waiting_for_capture = false
 	set_process(enabled)
 	if not enabled:
 		if _viewport != null:
@@ -44,6 +47,12 @@ func _create_view() -> void:
 	_viewport.mesh_lod_threshold = 3.1
 	add_child(_viewport)
 	_camera = Camera3D.new()
+	# Tiny reflected images sample the same sky and fog. Reserve screen-space
+	# occlusion for the main image, where contacts can actually be resolved.
+	var environment := get_viewport().find_world_3d().environment
+	if environment != null:
+		_camera.environment = environment.duplicate() as Environment
+		_camera.environment.ssao_enabled = false
 	_camera.cull_mask = CAPTURE_LAYER
 	_camera.current = true
 	_camera.far = 210.0
@@ -61,6 +70,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	waiting_for_capture = false
 	_remaining -= delta
 	_capture_age += delta
 	if _remaining > 0.0:
@@ -72,6 +82,11 @@ func _process(delta: float) -> void:
 	var projection := main.get_camera_projection()
 	if _capture_age < 0.28 and eye.is_equal_approx(_last_eye) and projection == _last_projection:
 		_remaining = _interval
+		return
+	# The cabin runs first. If it used this frame, reserve the next one for
+	# the road even when both refresh periods are shorter than a frame.
+	if mirror_refreshed.is_valid() and mirror_refreshed.call():
+		waiting_for_capture = true
 		return
 	var forward := -eye.basis.z
 	var look_ahead := eye.origin + forward * 6.3

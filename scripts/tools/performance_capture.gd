@@ -2,7 +2,7 @@ extends Node
 
 const MAX_SECONDS := 180.0
 const Statistics = preload("res://scripts/tools/frame_statistics.gd")
-const SAMPLE_COLUMNS := ["elapsed_seconds", "fps", "draw_calls", "rendered_objects", "rendered_primitives", "process_ms", "physics_ms", "static_memory_bytes", "render_memory_bytes", "viewport_cpu_ms", "viewport_gpu_ms", "active_solid_shapes"]
+const SAMPLE_COLUMNS := ["elapsed_seconds", "fps", "draw_calls", "rendered_objects", "rendered_primitives", "process_ms", "physics_ms", "static_memory_bytes", "render_memory_bytes", "viewport_cpu_ms", "viewport_gpu_ms", "active_solid_shapes", "render_width", "render_height"]
 var benchmark_metadata: Dictionary = {}
 var measure_render_time := false
 var _metadata: Dictionary = {}
@@ -72,8 +72,9 @@ func _start(start_usec: int, unix_seconds: float) -> void:
 	_focus_runs = []
 	last_summary = {}
 	last_capture_path = ""
+	var settings := get_node("/root/WaveSettings")
 	_metadata = {
-		"schema_version": 3,
+		"schema_version": 4,
 		"capture_started_unix_seconds": unix_seconds,
 		"fps_limit": Engine.max_fps,
 		"vsync_mode": DisplayServer.window_get_vsync_mode(),
@@ -85,8 +86,9 @@ func _start(start_usec: int, unix_seconds: float) -> void:
 		"rendering_driver": RenderingServer.get_current_rendering_driver_name(),
 		"window_size": str(get_tree().root.size),
 		"viewport_size": str(get_viewport().get_visible_rect().size),
-		"graphics": get_node("/root/WaveSettings").graphics.duplicate(),
-		"preset": get_node("/root/WaveSettings").get_graphics_preset(),
+		"render_size_at_start": str(settings.render_pixel_size()),
+		"graphics": settings.graphics.duplicate(),
+		"preset": settings.get_graphics_preset(),
 		"debug_build": OS.is_debug_build(),
 		"benchmark": benchmark_metadata.duplicate(true),
 		"memory_scope": "Godot static allocator and render allocations; not process RSS or total driver VRAM",
@@ -136,6 +138,7 @@ func _record_interval(now: int) -> void:
 		_unfocused_frames += 1
 	if _sample_time >= 0.5:
 		var city_physics := get_parent().get_node_or_null("CityPhysics")
+		var render_size: Vector2i = get_node("/root/WaveSettings").render_pixel_size()
 		_rows.append([snappedf(elapsed, 0.01), Engine.get_frames_per_second(),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
@@ -144,7 +147,8 @@ func _record_interval(now: int) -> void:
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			_available(Performance.get_monitor(Performance.MEMORY_STATIC)),
 			_available(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),
-			_render_time(false), _render_time(true), city_physics.active_shapes if city_physics != null else null])
+			_render_time(false), _render_time(true), city_physics.active_shapes if city_physics != null else null,
+			render_size.x, render_size.y])
 		_sample_time = 0.0
 
 

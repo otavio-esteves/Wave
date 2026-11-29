@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_material("bumper", 0.61, 0.0)
 	_material("chrome", 0.19, 0.59)
 	_material("steel", 0.31, 0.27)
+	materials["key_ring"] = materials["steel"]
 	_material("dark", 0.67, 0.0)
 	_shader_material("glass", WINDOW_GLASS)
 	materials["glass"].set_shader_parameter("dashboard_reflection", load(TRIM_PATH + "reflexo-painel.png"))
@@ -121,7 +122,7 @@ func _initialize() -> void:
 	_prepare_optics()
 	_prepare_street_materials()
 	_build_body()
-	if not _save_mesh("body_street.res"):
+	if not _save_key_ring() or not _save_mesh("body_street.res"):
 		quit(1)
 		return
 	_build_steering_wheel()
@@ -2544,21 +2545,20 @@ func _column_controls() -> void:
 func _ignition_key() -> void:
 	# A die-cast boss meets the column shroud, then a stepped polished lip
 	# surrounds the lock. Model the steel blade, moulded bow and open split ring.
-	var axis := Vector3(0.67, 0.03, 0.74).normalized()
-	var mount := Transform3D(Basis.looking_at(-axis, Vector3.UP), Vector3(-0.273, 0.464, -0.226))
+	var mount := Cockpit.ignition_mount()
 	for pair: Vector4 in [Vector4(-0.011, 0.001, 0.019, 0.018), Vector4(0.001, 0.0047, 0.018, 0.017)]:
 		_tube(mount * (Vector3.BACK * pair.x), mount * (Vector3.BACK * pair.y), pair.z, pair.w, "cabin_abs", Color("858781"), 28)
-	var escutcheon := mount.translated_local(Vector3.BACK * 0.0047)
+	var escutcheon := mount.translated_local(Vector3.BACK * Cockpit.IGNITION_LIP_DEPTH)
 	_tube(escutcheon.origin, escutcheon * Vector3(0, 0, 0.0021), 0.014, 0.0133, "chrome", Color("bdbcb4"), 36)
-	var key := escutcheon.translated_local(Vector3.BACK * 0.0022).rotated_local(Vector3.BACK, -0.42)
+	var key := Cockpit.ignition_key()
 	_control_button(key, Vector2(0.012, 0.0030), 0.0008, 0.0008, Color("292b29"))
 	_moulded_bar(key.rotated_local(Vector3.UP, -PI * 0.5),
 		[Vector4(0.0008, 0.0037, -0.0037, 0.001), Vector4(0.011, 0.0037, -0.0037, 0.001),
 		Vector4(0.014, 0.0054, -0.0054, 0.001)], 0.0022, 0.0004, "steel", Color("b5b6ac"))
 	# Build the flat faces around the keyring hole so it remains an opening
 	# when seen from either side of the car.
-	var bow := key.rotated_local(Vector3.UP, -PI * 0.5).translated_local(Vector3(0.025, 0, 0))
-	var eye := bow.translated_local(Vector3(0.0080, 0, 0))
+	var bow := Cockpit.ignition_bow()
+	var eye := bow.translated_local(Cockpit.KEY_RING_EYE)
 	var rim := _control_loop(bow, Vector2(0.028, 0.023), 0.0055, 0.0035)
 	var back := _control_loop(bow, Vector2(0.028, 0.023), 0.0055, -0.0035)
 	var hole := _control_loop(eye, Vector2(0.005, 0.011), 0.0022, 0.0035)
@@ -2568,13 +2568,14 @@ func _ignition_key() -> void:
 	_control_band(hole, exit_ring, "cabin_abs", Color("686b65"))
 	_control_band(exit_ring, back, "vinyl", Color("9a9c94"))
 	var ring_radius := 0.0104
-	var center := eye.origin + Vector3.DOWN * ring_radius
+	# The moving ring is authored around the top of its loop, at the key's eye.
+	var center := Vector3.DOWN * ring_radius
 	for i in 28:
 		var t := TAU * i / 28.0
 		var t_next := TAU * (i + 1) / 28.0
 		var a := center + (Vector3.UP * cos(t) + bow.basis.z * sin(t)) * ring_radius
 		var b := center + (Vector3.UP * cos(t_next) + bow.basis.z * sin(t_next)) * ring_radius
-		_tube(a, b, 0.00065, 0.00065, "steel", Color("bbb9ae"), 6)
+		_tube(a, b, 0.00065, 0.00065, "key_ring", Color("bbb9ae"), 6)
 
 
 # Millimetre-scale pad printing on the flat of each switch paddle.
@@ -3721,6 +3722,16 @@ func _wheel_point(section: Vector2, angle: float, side: float) -> Vector3:
 	return Vector3(section.y * cos(angle), side * section.x, section.y * sin(angle))
 
 
+func _save_key_ring() -> bool:
+	var surface: SurfaceTool = surfaces["key_ring"]
+	surfaces.erase("key_ring")
+	surface.index()
+	var error := ResourceSaver.save(surface.commit(), OUTPUT.path_join("key_ring.res"), ResourceSaver.FLAG_COMPRESS)
+	if error != OK:
+		push_error("Could not save the Gol key ring: %s" % error_string(error))
+	return error == OK
+
+
 func _save_mesh(filename: String) -> bool:
 	var mesh := ArrayMesh.new()
 	for label: String in surfaces:
@@ -3740,6 +3751,11 @@ func _save_mesh(filename: String) -> bool:
 	mesh = MeshLods.bake(mesh, PackedStringArray(["Hatch1000_glass", "Hatch1000_headlight_glass"]))
 	if filename in ["body_street.res", "steering.tres"]:
 		mesh = Occlusion.pack_bounce(mesh)
+		var depth_name := "cabin_body_depth.res" if filename == "body_street.res" else "cabin_steering_depth.res"
+		var depth_error := Occlusion.save_depth_mesh(mesh, OUTPUT.path_join(depth_name))
+		if depth_error != OK:
+			push_error("Could not save the cabin depth mesh: %s" % error_string(depth_error))
+			return false
 	var error := ResourceSaver.save(mesh, OUTPUT.path_join(filename), ResourceSaver.FLAG_COMPRESS)
 	if error != OK:
 		push_error("Could not save Hatch 1000: %s" % error_string(error))

@@ -6,7 +6,9 @@ extends SubViewport
 const CENTER := Vector3(0.0, 0.36, 0.31)
 const EXTENT := 3.35
 const DEPTH := preload("res://assets/shaders/vehicle/cabin_depth.gdshader")
-const CLEAR := ["glass", "headlight_glass", "wiper", "control_ink", "optic_cover"]
+const BODY_DEPTH := preload("res://assets/models/hatch_1000/cabin_body_depth.res")
+const STEERING_DEPTH := preload("res://assets/models/hatch_1000/cabin_steering_depth.res")
+const InteriorLight := preload("res://scripts/vehicle/hatch_cabin_light.gd")
 var _body: MeshInstance3D
 var _wheel: MeshInstance3D
 var _wheel_copy: MeshInstance3D
@@ -32,19 +34,15 @@ func configure(body: MeshInstance3D, wheel: MeshInstance3D, sun: DirectionalLigh
 
 	var depth := ShaderMaterial.new()
 	depth.shader = DEPTH
-	var clear := depth.duplicate() as ShaderMaterial
-	clear.set_shader_parameter("transparent_surface", true)
 	for part: MeshInstance3D in [_body, _wheel]:
 		var caster := MeshInstance3D.new()
-		caster.mesh = part.mesh
+		caster.mesh = BODY_DEPTH if part == _body else STEERING_DEPTH
+		caster.material_override = depth
 		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(caster)
-		for i in caster.mesh.get_surface_count():
-			var source := caster.mesh.surface_get_material(i)
-			var opaque := source.resource_name.trim_prefix("Hatch1000_") not in CLEAR
-			caster.set_surface_override_material(i, depth if opaque else clear)
+		for i in part.mesh.get_surface_count():
 			var target := part.get_surface_override_material(i) as ShaderMaterial
-			if target != null and target.shader == preload("res://assets/shaders/hatch_cabin_trim.gdshader"):
+			if target != null and InteriorLight.is_trim_shader(target.shader):
 				target.set_shader_parameter("cabin_depth", get_texture())
 		if part == _wheel:
 			_wheel_copy = caster

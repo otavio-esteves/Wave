@@ -24,6 +24,10 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float texture_scale = 0.47;
 uniform bool material_detail = true;
 uniform bool use_baked_shadow = false;
+uniform bool project_car_shadow = false;
+uniform vec3 car_shadow_origin;
+uniform vec4 car_shadow_axes;
+uniform vec2 car_sun_slope;
 uniform int surface_kind = 0; // Asphalt, sidewalk, curb, verge, frontage paving, basalt, mosaic.
 
 varying vec2 bake_uv;
@@ -45,6 +49,26 @@ vec3 road_material(sampler2D atlas, vec2 pattern, vec2 cell, vec2 dx, vec2 dy) {
 	vec2 extent = vec2(0.473);
 	vec2 address = cell * 0.5 + 0.0135 + fract(pattern) * extent;
 	return textureGrad(atlas, address, dx * extent, dy * extent).rgb;
+}
+
+float car_shadow_box(vec2 point, vec2 straight_edge, vec2 corner) {
+	vec2 rounded = max(abs(point) - straight_edge, vec2(0.0)) / corner;
+	return 1.0 - smoothstep(0.64, 1.0, dot(rounded, rounded));
+}
+
+float projected_car_shadow(vec3 point) {
+	vec3 offset = point - car_shadow_origin;
+	if (any(greaterThan(abs(offset.xz), vec2(4.4)))) {
+		return 0.0;
+	}
+	// Intersect the sun ray with the hood and the raised passenger cabin.
+	vec2 body = offset.xz + car_sun_slope * (0.25 - offset.y);
+	vec2 roof = offset.xz + car_sun_slope * (0.78 - offset.y);
+	body = vec2(dot(body, car_shadow_axes.xy), dot(body, car_shadow_axes.zw));
+	roof = vec2(dot(roof, car_shadow_axes.xy), dot(roof, car_shadow_axes.zw));
+	float chassis = car_shadow_box(body, vec2(0.60, 1.63), vec2(0.24, 0.34));
+	float cabin = car_shadow_box(roof - vec2(0.0, 0.31), vec2(0.41, 0.81), vec2(0.28, 0.29));
+	return max(chassis, cabin);
 }
 
 void fragment() {
@@ -95,23 +119,29 @@ void fragment() {
 		float aged = smoothstep(0.31, 0.68, large_wear) * (1.0 - polished * 0.32);
 		float sealed = smoothstep(0.02, 0.86, road.g);
 		base = mix(base, bitumen * (0.82 + 0.26 * large_wear) + vec3(0.009, 0.012, 0.015), 0.80);
-		vec3 patch = bitumen * vec3(0.63, 0.67, 0.74) + vec3(0.017, 0.019, 0.021);
 		if (has_road_finishes) {
 			vec2 old_scale = vec2(0.42, 0.51);
-			vec2 new_scale = vec2(0.64, 0.57);
 			vec2 old_surface = UV * old_scale + vec2(0.19);
-			vec2 new_surface = UV * new_scale + vec2(0.29, 0.08);
 			vec3 old_stone = road_material(road_finishes, old_surface, vec2(1.0, 0.0), road_dx * old_scale, road_dy * old_scale);
 			base = mix(base, old_stone * vec3(0.74, 0.76, 0.78), aged * 0.63);
-			patch = road_material(road_finishes, new_surface, vec2(0.0), road_dx * new_scale, road_dy * new_scale)
-				* vec3(0.69, 0.74, 0.79);
-			if (material_detail && sealed > 0.05) {
-				vec3 patch_normal = road_material(road_finishes_normal, new_surface, vec2(0.0),
-					road_dx * new_scale, road_dy * new_scale);
-				normal_sample = mix(normal_sample, patch_normal, sealed);
-			}
 		}
-		base = mix(base, patch, sealed * 0.92);
+		// The green channel marks the individual resurfaced patches. The atlas
+		// uses explicit gradients, including along the boundaries of this mask.
+		if (sealed > 0.0) {
+			vec3 patch = bitumen * vec3(0.63, 0.67, 0.74) + vec3(0.017, 0.019, 0.021);
+			if (has_road_finishes) {
+				vec2 new_scale = vec2(0.64, 0.57);
+				vec2 new_surface = UV * new_scale + vec2(0.29, 0.08);
+				patch = road_material(road_finishes, new_surface, vec2(0.0), road_dx * new_scale, road_dy * new_scale)
+					* vec3(0.69, 0.74, 0.79);
+				if (material_detail && sealed > 0.05) {
+					vec3 patch_normal = road_material(road_finishes_normal, new_surface, vec2(0.0),
+						road_dx * new_scale, road_dy * new_scale);
+					normal_sample = mix(normal_sample, patch_normal, sealed);
+				}
+			}
+			base = mix(base, patch, sealed * 0.92);
+		}
 		float tar_vein = smoothstep(0.08, 0.71, road.b);
 		base = mix(base, base * 0.30 + vec3(0.012, 0.013, 0.016), tar_vein * 0.74);
 		base *= 1.0 - polished * 0.085;
@@ -145,12 +175,14 @@ void fragment() {
 				float height_error = abs(dot(world_position, street_reflection_plane.xyz) - street_reflection_plane.w);
 				float plane_fit = 1.0 - smoothstep(0.08, 0.34, height_error);
 				float blend = smoothstep(0.0, 0.035, min(margin.x, margin.y)) * plane_fit;
-				vec2 wobble = vec2(wear - 0.5, road.r - 0.42) * (0.0011 + ROUGHNESS * 0.007);
-				vec2 ripple = sin(vec2(across * 14.4 + station * 5.4, station * 8.9 - across * 3.4)
-					+ vec2(TIME * 1.60, -TIME * 1.37));
-				wobble += ripple * standing_water * 0.00065;
-				vec3 reflection = texture(street_reflection, point + wobble).rgb;
-				reflected = mix(reflected, reflection, blend * (0.65 + 0.35 * standing_water));
+				if (blend > 0.0) {
+					vec2 wobble = vec2(wear - 0.5, road.r - 0.42) * (0.0011 + ROUGHNESS * 0.007);
+					vec2 ripple = sin(vec2(across * 14.4 + station * 5.4, station * 8.9 - across * 3.4)
+						+ vec2(TIME * 1.60, -TIME * 1.37));
+					wobble += ripple * standing_water * 0.00065;
+					vec3 reflection = texture(street_reflection, point + wobble).rgb;
+					reflected = mix(reflected, reflection, blend * (0.65 + 0.35 * standing_water));
+				}
 			}
 		}
 		EMISSION = reflected * (reflected_amount * sky_visibility);
@@ -249,6 +281,9 @@ void fragment() {
 	sun_through = 1.0;
 	if (use_baked_shadow) {
 		sun_through -= street_shadow * (has_ground_sun ? 0.92 : 0.85);
+	}
+	if (project_car_shadow) {
+		sun_through = min(sun_through, 1.0 - 0.88 * projected_car_shadow(world_position));
 	}
 	vec3 pool = baked.a * vec3(0.41, 0.245, 0.088);
 	if (has_street_light) {

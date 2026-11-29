@@ -201,3 +201,25 @@ static func pack_bounce(source: ArrayMesh) -> ArrayMesh:
 	packed.set("_surfaces", surfaces)
 	packed.resource_name = source.resource_name
 	return packed
+
+
+# The local sun map only needs positions. Weld the opaque surfaces once at
+# build time so each moving part can be drawn with a single depth material.
+static func save_depth_mesh(source: ArrayMesh, path: String) -> Error:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in source.get_surface_count():
+		var label := source.surface_get_material(i).resource_name.trim_prefix("Hatch1000_")
+		if label in ["glass", "headlight_glass", "wiper", "control_ink", "optic_cover"]:
+			continue
+		var arrays := source.surface_get_arrays(i)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if source.surface_get_array_index_len(i) > 0:
+			for index: int in arrays[Mesh.ARRAY_INDEX]:
+				surface.add_vertex(vertices[index])
+		else:
+			for point in vertices:
+				surface.add_vertex(point)
+	surface.index()
+	surface.optimize_indices_for_cache()
+	return ResourceSaver.save(surface.commit(), path, ResourceSaver.FLAG_COMPRESS)

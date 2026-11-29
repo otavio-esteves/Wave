@@ -25,6 +25,8 @@ var _architecture: Architecture
 var _interiors: ShopInteriors
 var _shop_glass := ShaderMaterial.new()
 var _shop_back := StandardMaterial3D.new()
+var _occluder_vertices := PackedVector3Array()
+var _occluder_indices := PackedInt32Array()
 
 
 func _init(street, masonry: Masonry) -> void:
@@ -83,6 +85,12 @@ func add(origin: Vector3, width: float, height: float, depth: float, yaw: float,
 
 func finish(parent: Node3D) -> void:
 	_mass.finish(parent)
+	var walls := ArrayOccluder3D.new()
+	walls.set_arrays(_occluder_vertices, _occluder_indices)
+	var instance := OccluderInstance3D.new()
+	instance.name = "ParedesOclusoras"
+	instance.occluder = walls
+	parent.add_child(instance)
 
 
 func _shell(frame: Transform3D, width: float, height: float, depth: float, finish: int, wall: Color) -> void:
@@ -93,6 +101,15 @@ func _shell(frame: Transform3D, width: float, height: float, depth: float, finis
 	_mass.box(Vector3(0, height * 0.5 - 0.28, -depth + 0.14),
 		Vector3(width, height + 0.56, 0.28), finish, wall.darkened(0.12))
 	_mass.box(Vector3(0, height - 0.09, -depth * 0.5), Vector3(width, 0.18, depth), M.PLASTER, wall.darkened(0.17))
+	# Four quads sit inside the solid side walls, back wall and ceiling.
+	# The open front lets the camera see into the workshop and bakery.
+	var start := _occluder_vertices.size()
+	for z: float in [-depth + 0.14, -0.16]:
+		for y: float in [-0.27, height - 0.09]:
+			for x: float in [-edge + 0.16, edge - 0.16]:
+				_occluder_vertices.append(frame * Vector3(x, y, z))
+	for index: int in [0, 1, 3, 0, 3, 2, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3, 2, 3, 7, 2, 7, 6]:
+		_occluder_indices.append(start + index)
 	_street.add_collision(frame * Vector3(0, height * 0.5 - 0.20, -depth * 0.5 - 0.26),
 		Vector3(width - 0.025, height + 0.40, depth - 0.52), frame.basis.get_euler().y)
 

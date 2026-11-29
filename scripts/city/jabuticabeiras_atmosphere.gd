@@ -2,21 +2,15 @@ extends Node3D
 
 const FINISH = preload("res://assets/shaders/jabuticabeiras/photographic_finish.gdshader")
 const VALLEY_MIST = preload("res://assets/shaders/jabuticabeiras/valley_mist.gdshader")
-const CONTACT_OCCLUSION = preload("res://assets/shaders/jabuticabeiras/contact_occlusion.gdshader")
 
 var _finish: CanvasLayer
-var _contacts: MeshInstance3D
 var _mist: Array[MeshInstance3D] = []
-var _built := false
 
 
-func build() -> void:
+func _build() -> void:
 	_make_mist(Vector3(-11.6, 3.4, -222.3), Vector3(55.0, 2.35, 39.0), 0.007)
 	_make_mist(Vector3(16.0, 4.8, -262.0), Vector3(63.0, 1.76, 38.0), 0.004)
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		_make_contact_pass()
 	_make_finish()
-	_built = true
 
 
 func _make_mist(site: Vector3, extent: Vector3, density: float) -> void:
@@ -57,27 +51,11 @@ func _make_finish() -> void:
 	_finish.hide()
 
 
-func _make_contact_pass() -> void:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.0, 2.0)
-	var occlusion := ShaderMaterial.new()
-	occlusion.shader = CONTACT_OCCLUSION
-	occlusion.render_priority = -100
-	_contacts = MeshInstance3D.new()
-	_contacts.name = "StreetContactOcclusion"
-	_contacts.mesh = quad
-	_contacts.material_override = occlusion
-	_contacts.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_contacts.custom_aabb = AABB(Vector3(-360, -100, -360), Vector3(720, 520, 720))
-	_contacts.hide()
-	add_child(_contacts)
-
-
 func apply(photo: bool) -> void:
-	if not _built:
-		return
+	if _finish == null:
+		if not photo:
+			return
+		_build()
 	for mist in _mist:
 		mist.visible = photo
-	if _contacts != null:
-		_contacts.visible = photo
 	_finish.visible = photo

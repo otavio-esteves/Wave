@@ -86,6 +86,12 @@ func build() -> Node3D:
 	_utilities()
 	_street_furniture()
 	_parked_car()
+	var max_bar_radius := 0.0
+	for batch: String in _batches:
+		if batch.begins_with("beam:"):
+			for placement: Transform3D in _batches[batch]:
+				max_bar_radius = maxf(max_bar_radius, maxf(placement.basis.x.length(), placement.basis.z.length()))
+	meshes["beam"] = StreetMeshes.round_bar(max_bar_radius)
 	ground.set_surface_bake(ShadowBake.new().bake(_colliders, _shade_trees, _lamps), ShadowBake.BOUNDS)
 	finish()
 	_finish_foliage()
@@ -220,17 +226,14 @@ func _setup_finishes() -> void:
 	pole.bottom_radius = 1.0
 	pole.height = 1.0
 	pole.radial_segments = 8
-	pole.rings = 1
+	# The sides taper linearly, so a middle ring only adds coplanar triangles.
+	pole.rings = 0
 	meshes["pole"] = pole
 	var tank := pole.duplicate() as CylinderMesh
 	tank.top_radius = 0.47
 	tank.bottom_radius = 0.50
 	tank.radial_segments = 16
 	meshes["tank"] = tank
-	var blade := pole.duplicate() as CylinderMesh
-	blade.top_radius = 1.0
-	blade.radial_segments = 6
-	meshes["beam"] = blade
 
 
 func _finish_foliage() -> void:
@@ -243,11 +246,14 @@ func _finish_foliage() -> void:
 		materials["xanadu"]: _foliage_material("xanadu", XANADU),
 	}
 	for instance in scene_root.get_children():
-		if instance is MultiMeshInstance3D and finishes.has(instance.material_override):
-			instance.material_override = finishes[instance.material_override]
-			var mesh_name := str(instance.name)
-			if mesh_name.begins_with("fern_") or mesh_name.begins_with("hydrangea_") or mesh_name.begins_with("xanadu_"):
-				instance.visibility_range_end = 89.0
+		if not instance is MultiMeshInstance3D:
+			continue
+		var finish: Material = instance.material_override
+		if finishes.has(finish):
+			instance.material_override = finishes[finish]
+			instance.visibility_range_end = 0.0
+		elif finish == materials["tree_bark"] or finish == materials["ipe_bark"]:
+			instance.visibility_range_end = 0.0
 
 
 func _foliage_material(label: String, texture: Texture2D, flowers := false, flower_tint := Color("fff2d6")) -> ShaderMaterial:
@@ -515,7 +521,6 @@ func _verge_detail() -> void:
 		edge.name = "VegetacaoRasteira_%d" % sector
 		edge.mesh = surface.commit()
 		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		edge.visibility_range_end = 36.0
 		scene_root.add_child(edge)
 	_terminal_grass(material)
 

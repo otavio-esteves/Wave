@@ -29,9 +29,11 @@ func _ready() -> void:
 		"fullscreen": "Tela cheia",
 		"vsync": "Sincronização vertical",
 		"shadows": "Sombras",
+		"dynamic_sun": "Sombras solares em tempo real",
 		"antialiasing": "Suavizar contornos (MSAA 2×)",
 		"material_detail": "Detalhe dos materiais",
 		"post_effects": "Reflexos e pós-processamento",
+		"adaptive_resolution": "Resolução 3D adaptativa (meta de 30 FPS)",
 	}
 	for key: String in labels:
 		var toggle := CheckButton.new()
@@ -42,6 +44,8 @@ func _ready() -> void:
 		box.add_child(toggle)
 		toggle.toggled.connect(func(enabled: bool) -> void:
 			WaveSettings.set_graphics(key, enabled)
+			if key == "shadows":
+				_update_shadow_control()
 		)
 		if first_control == null:
 			first_control = toggle
@@ -73,7 +77,7 @@ func _ready() -> void:
 	box.add_child(resolution)
 	var quality := Button.new()
 	quality.name = "Quality"
-	quality.text = "Qualidade · 1080p"
+	quality.text = "Qualidade · 1080p fixo"
 	quality.custom_minimum_size.y = 44
 	quality.pressed.connect(func() -> void:
 		WaveSettings.set_quality_mode()
@@ -108,7 +112,8 @@ func _ready() -> void:
 	)
 	box.add_child(economy)
 	var hint := Label.new()
-	hint.text = "Em tela cheia, a resolução selecionada se aplica ao cenário 3D."
+	hint.text = "Em tela cheia, a resolução escolhida limita o cenário 3D. A escala adaptativa ajusta esse limite durante a condução."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
 	var back := Button.new()
 	back.text = "Voltar"
@@ -130,12 +135,17 @@ func open() -> void:
 func _sync_controls() -> void:
 	for key: String in _toggles:
 		_toggles[key].set_pressed_no_signal(WaveSettings.graphics[key])
+	_update_shadow_control()
 	for index in resolution.item_count:
 		if resolution.get_item_text(index) == WaveSettings.graphics["resolution"]:
 			resolution.select(index)
 	for index in fps_limit.item_count:
 		if fps_limit.get_item_id(index) == WaveSettings.graphics["fps_limit"]:
 			fps_limit.select(index)
+
+
+func _update_shadow_control() -> void:
+	_toggles["dynamic_sun"].disabled = not WaveSettings.graphics["shadows"]
 
 
 func close() -> void:

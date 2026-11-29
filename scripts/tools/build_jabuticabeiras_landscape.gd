@@ -220,7 +220,7 @@ func _forest(parent: Node3D) -> void:
 		for species in 3:
 			var label := "Mata_%d_%d" % [patch_index, species]
 			_group(parent, label, _ground(patch.x, patch.y), placements[species],
-				_canopy_meshes[species], _canopy_material, 234.0)
+				_canopy_meshes[species], _canopy_material)
 
 
 func _araucarias(parent: Node3D) -> void:
@@ -249,12 +249,12 @@ func _araucarias(parent: Node3D) -> void:
 		for species in 2:
 			var label := "Mata_Araucaria_%d_%d" % [area, species]
 			var tree: Dictionary = conifers[species]
-			_group(parent, label + "_copa", center, placements[species], tree.leaves, foliage, 229.0)
-			_group(parent, label + "_tronco", center, placements[species], tree.bark, timber, 198.0)
+			_group(parent, label + "_copa", center, placements[species], tree.leaves, foliage)
+			_group(parent, label + "_tronco", center, placements[species], tree.bark, timber)
 
 
 func _group(parent: Node3D, label: String, center: Vector3, placements: Array, mesh: ArrayMesh,
-		material: Material, draw_distance: float) -> void:
+		material: Material) -> void:
 	var multimesh := BakedMultiMesh.new()
 	multimesh.mesh = mesh
 	var transforms: Array[Transform3D] = []
@@ -268,7 +268,6 @@ func _group(parent: Node3D, label: String, center: Vector3, placements: Array, m
 	grove.multimesh = multimesh
 	grove.material_override = material
 	grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	grove.visibility_range_end = draw_distance
 	parent.add_child(grove)
 
 

@@ -8,12 +8,20 @@ const CabinShadow = preload("res://scripts/vehicle/hatch_cabin_shadow.gd")
 const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
 const DIAL_PRINT = preload("res://assets/textures/hatch_1000/instrumentos.png")
 const TACHOMETER_MAX := 7000.0
+const MIRROR_CAPTURE_PERIOD_USEC := 33_333
+const CENTRE_MIRROR_PERIOD_USEC := 45_000
+const SIDE_MIRROR_PERIOD_USEC := 65_000
+const PARKED_MIRROR_PERIOD_USEC := 250_000
 
 class MirrorGlass extends MeshInstance3D:
 	var sight: Vector3
 	var horizontal_fov: float
 	var capture: SubViewport
 	var camera: Camera3D
+	var last_capture := -1
+	var last_body := Transform3D.IDENTITY
+	var last_eye := Vector3.ZERO
+	var on_screen := false
 
 var street_radiance: Texture2D
 var windshield_residue := 0.0
@@ -26,8 +34,10 @@ var _sweep := 0.0
 var _speed := 0.0
 var _trip_metres := 0.0
 var _mirrors: Array[MirrorGlass] = []
-var _next_mirror := 0
-var _mirror_interval := 0.0
+var _mirror_environment: Environment
+var _next_mirror_capture := 0
+var _mirror_refresh_frame := -1
+var road_capture_pending: Callable
 var _last_daylight := -1.0
 var _water := 0.0
 var _was_inside := false
@@ -43,8 +53,8 @@ var _day_and_night: Node
 
 func _ready() -> void:
 	_wheel = _body.get_node("SteeringWheel")
-	InteriorLight.install(_body, street_radiance)
-	InteriorLight.install(_wheel, street_radiance)
+	InteriorLight.install(_body, street_radiance, WaveSettings.graphics.material_detail)
+	InteriorLight.install(_wheel, street_radiance, WaveSettings.graphics.material_detail)
 	_wheel.set_instance_shader_parameter("part_origin", _wheel.position)
 	position = Cockpit.DIAL_CENTER
 	rotation.x = -0.07
@@ -61,6 +71,7 @@ func _ready() -> void:
 	add_child(lens)
 	_make_gauges(lens.position.z)
 	_day_and_night = get_node_or_null("../../../../DayNightCycle")
+	_car.car_reset.connect(_invalidate_mirrors)
 	hide()
 
 
@@ -251,7 +262,7 @@ func _process(delta: float) -> void:
 			_local_shadows.configure(_body, _wheel, sun)
 	if _local_shadows != null:
 		_local_shadows.update_map(delta, shadow_view)
-	_update_mirror(delta, driving_inside)
+	_update_mirrors(driving_inside)
 
 
 func _make_mirrors() -> void:
@@ -292,6 +303,9 @@ func _mirror_panel(label: String, size: Vector2, mount: Transform3D, sight: Vect
 
 
 func _make_mirror_camera(panel: MirrorGlass) -> void:
+	if _mirror_environment == null and get_world_3d().environment != null:
+		_mirror_environment = get_world_3d().environment.duplicate() as Environment
+		_mirror_environment.ssao_enabled = false
 	panel.capture = SubViewport.new()
 	panel.capture.name = String(panel.name) + "View"
 	panel.capture.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -302,6 +316,7 @@ func _make_mirror_camera(panel: MirrorGlass) -> void:
 	panel.camera.current = true
 	panel.camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	panel.camera.cull_mask = ROAD_MIRROR_LAYER | ChaseCamera.PLAYER_MESH_LAYER
+	panel.camera.environment = _mirror_environment
 	panel.camera.keep_aspect = Camera3D.KEEP_WIDTH
 	panel.camera.fov = panel.horizontal_fov
 	panel.camera.near = 0.026
@@ -319,17 +334,32 @@ func _set_mirror_quality(panel: MirrorGlass) -> void:
 	panel.capture.size = Vector2i(width, roundi(width * size.y / size.x))
 	panel.capture.mesh_lod_threshold = 2.0 if high else 5.2
 	panel.camera.far = 137.0 if high else 76.0
-	panel.material_override.set_shader_parameter("live_view", false)
 
 
 func apply_graphics() -> void:
+	InteriorLight.set_material_detail(_body, WaveSettings.graphics.material_detail)
+	InteriorLight.set_material_detail(_wheel, WaveSettings.graphics.material_detail)
 	for panel in _mirrors:
 		if panel.capture != null:
 			_set_mirror_quality(panel)
-	_mirror_interval = 0.0
+	_invalidate_mirrors()
 
 
-func _update_mirror(delta: float, driving_inside: bool) -> void:
+func refreshed_mirror_this_frame() -> bool:
+	return _mirror_refresh_frame == Engine.get_process_frames()
+
+
+func _invalidate_mirrors() -> void:
+	_next_mirror_capture = 0
+	_mirror_refresh_frame = -1
+	for panel in _mirrors:
+		panel.last_capture = -1
+		if panel.capture != null:
+			panel.capture.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		panel.material_override.set_shader_parameter("live_view", false)
+
+
+func _update_mirrors(driving_inside: bool) -> void:
 	if _mirrors.is_empty():
 		if not driving_inside or DisplayServer.get_name() == "headless":
 			return
@@ -337,47 +367,74 @@ func _update_mirror(delta: float, driving_inside: bool) -> void:
 	if _mirrors[0].visible != driving_inside:
 		for panel in _mirrors:
 			panel.visible = driving_inside
-			panel.material_override.set_shader_parameter("live_view", false)
-		_mirror_interval = 0.0
-		_next_mirror = 0
+			panel.on_screen = false
+		_invalidate_mirrors()
 	if not driving_inside or not WaveSettings.graphics.material_detail:
 		return
-	_mirror_interval -= delta
-	if _mirror_interval > 0.0:
+	if road_capture_pending.is_valid() and road_capture_pending.call():
 		return
-	var refresh_rate := 12.0 if WaveSettings.graphics.post_effects else 8.0
-	if _car.velocity.length_squared() < 0.75:
-		refresh_rate = 2.5
-	elif Engine.get_frames_per_second() < 27.0:
-		refresh_rate = minf(refresh_rate, 5.0)
-	_mirror_interval = 1.0 / refresh_rate
-	# Share the original one-render budget between only the visible mirrors.
-	for offset in _mirrors.size():
-		var index := (_next_mirror + offset) % _mirrors.size()
-		var panel := _mirrors[index]
-		var edge: Vector3 = panel.global_basis.x * panel.mesh.size.x * 0.5
-		if not (_rig.camera.is_position_in_frustum(panel.global_position + edge)
-				or _rig.camera.is_position_in_frustum(panel.global_position - edge)):
+	var now := Time.get_ticks_usec()
+	var body_pose := _body.get_global_transform_interpolated()
+	var driver_camera: Camera3D = _rig.camera
+	var eye := driver_camera.get_camera_transform().origin
+	var frustum := driver_camera.get_frustum()
+	var driving := _car.velocity.length_squared() > 0.04
+	var selected: MirrorGlass
+	var most_overdue := -1
+	for panel in _mirrors:
+		var glass := body_pose * panel.transform
+		var size: Vector2 = panel.mesh.size
+		if not _mirror_in_view(glass, size, eye, frustum):
+			panel.on_screen = false
 			continue
-		if panel.capture == null:
-			_make_mirror_camera(panel)
-		var body_pose := _body.get_global_transform_interpolated()
-		if index == 0:
-			_aim_centre_mirror(panel, body_pose * panel.transform)
-		else:
-			var eye := body_pose * panel.position
-			var direction := (body_pose.basis * panel.sight).normalized()
-			panel.camera.global_transform = Transform3D(Basis.looking_at(direction, body_pose.basis.y), eye)
-		panel.capture.render_target_update_mode = SubViewport.UPDATE_ONCE
-		panel.material_override.set_shader_parameter("live_view", true)
-		_next_mirror = (index + 1) % _mirrors.size()
-		break
+		if not panel.on_screen:
+			panel.last_capture = -1
+			panel.on_screen = true
+		var centre := panel == _mirrors[0]
+		var pose_changed := (body_pose.origin.distance_squared_to(panel.last_body.origin) > 0.0004
+			or body_pose.basis.z.dot(panel.last_body.basis.z) < 0.99995
+			or (centre and eye.distance_squared_to(panel.last_eye) > 0.000025))
+		var period := PARKED_MIRROR_PERIOD_USEC
+		if driving or pose_changed:
+			period = CENTRE_MIRROR_PERIOD_USEC if centre else SIDE_MIRROR_PERIOD_USEC
+		var overdue := now if panel.last_capture < 0 else now - panel.last_capture - period
+		if overdue > most_overdue:
+			selected = panel
+			most_overdue = overdue
+	if selected == null or now < _next_mirror_capture:
+		return
+	if selected.capture == null:
+		_make_mirror_camera(selected)
+	if selected == _mirrors[0]:
+		_aim_centre_mirror(selected, body_pose * selected.transform, eye)
+	else:
+		var direction := (body_pose.basis * selected.sight).normalized()
+		selected.camera.global_transform = Transform3D(Basis.looking_at(direction, body_pose.basis.y), body_pose * selected.position)
+	selected.last_capture = now
+	selected.last_body = body_pose
+	selected.last_eye = eye
+	selected.capture.render_target_update_mode = SubViewport.UPDATE_ONCE
+	selected.material_override.set_shader_parameter("live_view", true)
+	_mirror_refresh_frame = Engine.get_process_frames()
+	# Limit the aggregate work to one capture per frame and about 30 per second.
+	_next_mirror_capture = maxi(_next_mirror_capture + MIRROR_CAPTURE_PERIOD_USEC, now + MIRROR_CAPTURE_PERIOD_USEC / 2)
+
+
+func _mirror_in_view(glass: Transform3D, size: Vector2, eye: Vector3, frustum: Array[Plane]) -> bool:
+	if (eye - glass.origin).dot(glass.basis.z) <= 0.0:
+		return false
+	var half_width := glass.basis.x * size.x * 0.5
+	var half_height := glass.basis.y * size.y * 0.5
+	for plane in frustum:
+		var radius := absf(plane.normal.dot(half_width)) + absf(plane.normal.dot(half_height))
+		if plane.distance_to(glass.origin) > radius:
+			return false
+	return true
 
 
 # Reflect the driver's eye across the glass and use the four glass edges as
 # the viewing frustum. The near plane clips the mount and the back of the case.
-func _aim_centre_mirror(panel: MirrorGlass, glass: Transform3D) -> void:
-	var eye: Vector3 = _rig.camera.global_position
+func _aim_centre_mirror(panel: MirrorGlass, glass: Transform3D, eye: Vector3) -> void:
 	var normal := glass.basis.z.normalized()
 	var distance := maxf((eye - glass.origin).dot(normal), 0.03)
 	var virtual_eye := eye - 2.0 * distance * normal

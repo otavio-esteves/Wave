@@ -2,6 +2,7 @@ extends SceneTree
 
 const Statistics = preload("res://scripts/tools/frame_statistics.gd")
 const Capture = preload("res://scripts/tools/performance_capture.gd")
+const AdaptiveResolution = preload("res://scripts/ui/adaptive_resolution.gd")
 var failures := 0
 var checks := 0
 
@@ -11,6 +12,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_check_adaptive_resolution()
 	_check(Statistics.summarize([]).is_empty(), "empty capture has no fabricated FPS")
 	var frames: Array[float] = [100.0]
 	for index in 99:
@@ -32,7 +34,7 @@ func _run() -> void:
 	capture.set_process(false)
 	_check(capture._render_time(true) == null and capture._render_time(false) == null, "normal capture avoids blocking GPU timestamp queries on legacy drivers")
 	capture._frames = original
-	capture._rows.append([0.5, 90, 100, 80, 5000, 2.0, 1.0, null, 100000, null, null, 123])
+	capture._rows.append([0.5, 90, 100, 80, 5000, 2.0, 1.0, null, 100000, null, null, 123, 960, 540])
 	capture._metadata = {"graphics": {"resolution": "1280x720"}, "benchmark": {"route_id": "test-v1"}}
 	capture._focused_frames = 99
 	capture._unfocused_frames = 1
@@ -48,6 +50,8 @@ func _run() -> void:
 		_check(saved.benchmark.route_id == "test-v1" and saved.graphics.resolution == "1280x720", "JSON preserves captured configuration and route identity")
 		_check(saved.sampled_monitors.viewport_gpu_ms == null and saved.sampled_monitors.static_memory_bytes == null, "unavailable monitors remain null rather than zero cost")
 		_check(saved.sampled_monitors.active_solid_shapes.mean == 123, "capture records active solid shape residency independently of total scene shapes")
+		_check(saved.sampled_monitors.render_width.mean == 960 and saved.sampled_monitors.render_height.mean == 540,
+			"capture records internal resolution independently of the window size")
 		var file := FileAccess.open(path + "-frames.csv", FileAccess.READ)
 		var header := file.get_csv_line()
 		var first := file.get_csv_line()
@@ -114,10 +118,52 @@ func _run() -> void:
 	config.save(settings.SETTINGS_PATH)
 	settings.reload_settings()
 	_check(settings.get_graphics_preset() == "legacy", "old settings retain the default window resolution")
+	config.set_value("graphics", "resolution", "1920x1080")
+	config.set_value("graphics", "shadows", true)
+	config.set_value("graphics", "antialiasing", true)
+	config.set_value("graphics", "material_detail", true)
+	config.set_value("graphics", "post_effects", true)
+	config.erase_section_key("graphics", "adaptive_resolution")
+	config.erase_section_key("graphics", "dynamic_sun")
+	config.save(settings.SETTINGS_PATH)
+	settings.reload_settings()
+	_check(settings.get_graphics_preset() == "high" and settings.use_msaa(),
+		"a profile saved before the new graphics options retains its original Quality rendering")
+	config.set_value("graphics", "adaptive_resolution", true)
+	config.set_value("graphics", "dynamic_sun", false)
+	config.save(settings.SETTINGS_PATH)
+	settings.reload_settings()
+	_check(settings.get_graphics_preset() == "high", "the previous Quality defaults migrate to fixed resolution and live shadows")
+	settings.set_graphics("adaptive_resolution", true)
+	settings.set_graphics("dynamic_sun", false)
+	settings.save_settings()
+	settings.reload_settings()
+	_check(settings.graphics.adaptive_resolution and not settings.graphics.dynamic_sun,
+		"custom graphics saved after migration retain their selected options")
 	capture.queue_free()
 	await process_frame
 	print("Performance smoke test: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _check_adaptive_resolution() -> void:
+	var adaptive := AdaptiveResolution.new()
+	for frame in 35:
+		adaptive.observe(0.10)
+	_check(adaptive.get_scale() == AdaptiveResolution.SCALES.front(),
+		"sustained overload selects the lowest supported render scale")
+	for frame in 90:
+		adaptive.observe(1.0 / 30.0)
+	_check(adaptive.get_scale() == AdaptiveResolution.SCALES.front(),
+		"frame times at the target hold the current scale")
+	for frame in 210:
+		adaptive.observe(1.0 / 60.0)
+	_check(adaptive.get_scale() > AdaptiveResolution.SCALES.front() and adaptive.get_scale() < 1.0,
+		"sustained headroom restores the scale in steps")
+	adaptive.reset()
+	for frame in 60:
+		adaptive.observe(0.2 if frame == 53 else 1.0 / 60.0)
+	_check(adaptive.get_scale() == 1.0, "a single stall in otherwise fast frames preserves the scale")
 
 
 func _check(condition: bool, message: String) -> void:

@@ -22,6 +22,8 @@ func _run() -> void:
 	scene.add_child(stationary)
 	stationary.set_physics_process(false)
 	var body := car.get_node("Visuals/Body") as MeshInstance3D
+	_check_cabin_depth(body.mesh, preload("res://assets/models/hatch_1000/cabin_body_depth.res"))
+	_check_cabin_depth(body.get_node("SteeringWheel").mesh, preload("res://assets/models/hatch_1000/cabin_steering_depth.res"))
 	var shell := body.get_node("BodyShadow") as MeshInstance3D
 	_check(shell.mesh.get_surface_count() == 1 and shell.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		and body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
@@ -350,3 +352,13 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		failures += 1
 		push_error("FAIL: " + message)
+
+# Keep the shipped depth resources in sync when the Gol is regenerated.
+func _check_cabin_depth(source: ArrayMesh, depth: ArrayMesh) -> void:
+	var expected := 0
+	for surface in source.get_surface_count():
+		var label := source.surface_get_material(surface).resource_name.trim_prefix("Hatch1000_")
+		if label not in ["glass", "headlight_glass", "wiper", "control_ink", "optic_cover"]:
+			expected += source.surface_get_array_index_len(surface)
+	_check(depth.get_surface_count() == 1 and depth.surface_get_array_index_len(0) == expected,
+		"the local sun map renders every opaque triangle in one surface: " + source.resource_path)

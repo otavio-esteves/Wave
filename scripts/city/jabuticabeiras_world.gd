@@ -18,6 +18,7 @@ const VERGE := {"surface": "gramado", "friction": 0.73, "rolling": 1.70}
 var _finishes: Array[ShaderMaterial] = []
 var _normal_materials: Array[StandardMaterial3D] = []
 var _foliage: Array[ShaderMaterial] = []
+var _pavement: Array[ShaderMaterial] = []
 var _asphalt: Array[ShaderMaterial] = []
 var _lamps: Array[OmniLight3D] = []
 var _lamp_interval := 0.0
@@ -33,6 +34,7 @@ var _ground_sun: Image
 var _ground_sun_bounds := Rect2()
 var _baked_body_shadow := false
 var _moving_shadow := 0.0
+var _last_car_shadow_pose := Transform3D(Basis.IDENTITY, Vector3.INF)
 var _static_casters: Dictionary[GeometryInstance3D, int] = {}
 var _restore_interpolation := false
 var _cabin: Cabin
@@ -85,10 +87,14 @@ func _ready() -> void:
 				_foliage.append(finish)
 			elif finish.shader == PAVEMENT or finish.shader == MASONRY:
 				_finishes.append(finish)
-				if finish.shader == PAVEMENT and finish.get_shader_parameter("surface_kind") == 0:
-					_asphalt.append(finish)
-					_install_visual_water(finish)
-					_install_ground_sun(finish)
+				if finish.shader == PAVEMENT:
+					_pavement.append(finish)
+					var sun := Layout.SUN_DIRECTION
+					finish.set_shader_parameter("car_sun_slope", Vector2(sun.x, sun.z) / sun.y)
+					if finish.get_shader_parameter("surface_kind") == 0:
+						_asphalt.append(finish)
+						_install_visual_water(finish)
+						_install_ground_sun(finish)
 		elif finish is StandardMaterial3D:
 			if finish.normal_texture != null and finish not in _normal_materials:
 				_normal_materials.append(finish)
@@ -108,6 +114,9 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		_street_reflection = StreetReflection.new()
 		_street_reflection.name = "WetRoadReflection"
+		_street_reflection.process_priority = _cabin.process_priority + 1
+		_street_reflection.mirror_refreshed = _cabin.refreshed_mirror_this_frame
+		_cabin.road_capture_pending = func() -> bool: return _street_reflection.waiting_for_capture
 		add_child(_street_reflection)
 		$ChaseCamera.camera.cull_mask &= ~StreetReflection.VEHICLE_LAYER
 		for piece: MeshInstance3D in $PlayerCar/Visuals.find_children("*", "MeshInstance3D", true, false):
@@ -127,8 +136,9 @@ func _ready() -> void:
 		_atmosphere = Atmosphere.new()
 		_atmosphere.name = "StreetAtmosphere"
 		add_child(_atmosphere)
-		_atmosphere.build()
 	$TireEffects.set_daylight(1.0)
+	# Sample the same interpolated car pose as the camera before rendering.
+	process_priority = _cabin.process_priority + 1
 	process_physics_priority = 2
 	super._ready()
 
@@ -233,11 +243,35 @@ func _physics_process(delta: float) -> void:
 	_shadow.global_transform = Transform3D(Basis(normal.cross(rear), -rear, normal), _car.global_position - Vector3.UP * 0.324)
 
 
+func _process(_delta: float) -> void:
+	_update_car_shadow()
+
+
+func _update_car_shadow() -> void:
+	var pose := _player_body.get_global_transform_interpolated()
+	if pose.is_equal_approx(_last_car_shadow_pose):
+		return
+	_last_car_shadow_pose = pose
+	var across := Vector2(pose.basis.x.x, pose.basis.x.z).normalized()
+	var axes := Vector4(across.x, across.y, -across.y, across.x)
+	for material in _pavement:
+		material.set_shader_parameter("car_shadow_origin", pose.origin)
+		material.set_shader_parameter("car_shadow_axes", axes)
+
+
 func apply_graphics() -> void:
-	super.apply_graphics()
 	var graphics := WaveSettings.graphics
-	var baked: bool = _ground_sun != null and not _ground_sun.is_empty() and not graphics.post_effects
+	var has_bake := _ground_sun != null and not _ground_sun.is_empty()
+	var realtime_sun: bool = graphics.shadows and (graphics.dynamic_sun or not has_bake)
+	$Sun.shadow_enabled = realtime_sun
+	var baked := has_bake and not realtime_sun
 	_baked_body_shadow = baked
+	var project_shadow: bool = baked and graphics.shadows
+	set_process(project_shadow)
+	for pavement in _pavement:
+		pavement.set_shader_parameter("project_car_shadow", project_shadow)
+	if project_shadow:
+		_update_car_shadow()
 	if _enamel != null:
 		_enamel.set_shader_parameter("use_street_body_bake", baked)
 	if not baked:
@@ -253,7 +287,7 @@ func apply_graphics() -> void:
 	for material in _normal_materials:
 		material.normal_enabled = graphics.material_detail
 	for foliage in _foliage:
-		foliage.set_shader_parameter("antialias_leaves", graphics.antialiasing)
+		foliage.set_shader_parameter("antialias_leaves", WaveSettings.use_msaa())
 		foliage.set_shader_parameter("sway", 0.047 if graphics.material_detail else 0.0)
 	$WorldEnvironment.environment.ssao_enabled = graphics.post_effects
 	_detailed_lighting = graphics.material_detail

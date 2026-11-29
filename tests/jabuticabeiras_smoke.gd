@@ -3,6 +3,7 @@ extends SceneTree
 const STREET := "res://scenes/city/jabuticabeiras/drive_jabuticabeiras.tscn"
 const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
+const Leaves = preload("res://assets/shaders/jabuticabeiras/leaves.gdshader")
 const FixtureInput = preload("fixture_input.gd")
 const FixtureAudio = preload("fixture_audio.gd")
 
@@ -57,6 +58,7 @@ func _run() -> void:
 		"the terraced gardens and squares carry their modeled tropical understory")
 	var araucarias := street.find_children("Mata_Araucaria_*", "MultiMeshInstance3D", false, false)
 	_check(araucarias.size() >= 4, "the hillside packages the modeled araucaria groves")
+	_check_vegetation_visibility(street)
 	var stair_mural := street.get_node_or_null("MuralDaEscadaria") as MeshInstance3D
 	var mural_finish := stair_mural.get_active_material(0) as StandardMaterial3D if stair_mural != null else null
 	_check(mural_finish != null and mural_finish.albedo_texture != null,
@@ -120,10 +122,10 @@ func _run() -> void:
 		var base := body.mesh.surface_get_material(surface)
 		if base.resource_name in ["Hatch1000_jacquard", "Hatch1000_control_ink"]:
 			var installed := body.get_active_material(surface) as ShaderMaterial
-			_check(installed != null and installed.shader == preload("res://assets/shaders/hatch_cabin_trim.gdshader")
+			_check(installed != null and installed.shader != preload("res://assets/shaders/hatch_cabin_trim.gdshader")
 				and installed.get_shader_parameter("finish") == (base as StandardMaterial3D).albedo_texture
 				and bool(installed.get_shader_parameter("cutout_ink")) == (base.resource_name == "Hatch1000_control_ink"),
-				"the cabin lights the original fabric or printed controls through window apertures: " + base.resource_name)
+				"the economical cabin retains the original fabric or printed controls: " + base.resource_name)
 	var camera: Camera3D = rig.camera
 	var screen := camera.get_viewport().get_visible_rect().size
 	var in_frame := true
@@ -170,6 +172,34 @@ func _run() -> void:
 	quit(int(_failures > 0))
 
 
+func _check_vegetation_visibility(street: Node) -> void:
+	var foliage_meshes: Dictionary[Mesh, bool] = {}
+	var has_distance_cutoff := false
+	var has_foliage_lod := false
+	for node in street.get_children():
+		var geometry := node as GeometryInstance3D
+		if geometry == null:
+			continue
+		var label := String(geometry.name)
+		var material := geometry.material_override as ShaderMaterial
+		var foliage := geometry is MultiMeshInstance3D and material != null and material.shader == Leaves
+		if foliage or label.begins_with("Mata_") or label.begins_with("VegetacaoRasteira"):
+			has_distance_cutoff = has_distance_cutoff or geometry.visibility_range_end > 0.0
+		if not foliage:
+			continue
+		var mesh := (geometry as MultiMeshInstance3D).multimesh.mesh
+		if foliage_meshes.has(mesh):
+			continue
+		foliage_meshes[mesh] = true
+		var imported := ImporterMesh.from_mesh(mesh)
+		for surface in imported.get_surface_count():
+			has_foliage_lod = has_foliage_lod or imported.get_surface_lod_count(surface) > 0
+	_check(not foliage_meshes.is_empty() and not has_distance_cutoff,
+		"groves, canopies and verge plants stay visible without a fixed-distance cutoff")
+	_check(not foliage_meshes.is_empty() and not has_foliage_lod,
+		"foliage retains the same cards as the camera approaches")
+
+
 func _check_graphics(world: Node, street: Node) -> void:
 	var settings := root.get_node("WaveSettings")
 	var sun := world.get_node("Sun") as DirectionalLight3D
@@ -194,12 +224,15 @@ func _check_graphics(world: Node, street: Node) -> void:
 		"the street drives the detailed Gol body and wheels")
 	var enamel: ShaderMaterial
 	var glass: ShaderMaterial
+	var cabin_trim: ShaderMaterial
 	for index in body.mesh.get_surface_count():
 		var material := body.get_active_material(index) as ShaderMaterial
 		if material != null and material.resource_name == "Hatch1000_paint":
 			enamel = material
 		elif material != null and material.resource_name == "Hatch1000_glass":
 			glass = material
+		elif material != null and material.resource_name == "Hatch1000_dashpad":
+			cabin_trim = material
 	_check(glass != null and glass.get_shader_parameter("cabin_panorama") == preload("res://assets/textures/hatch_1000/reflexo-interior.png")
 		and glass.get_shader_parameter("tempered_mark") == preload("res://assets/textures/hatch_1000/gravura-vidro.png"),
 		"the street glazing uses the baked cabin reflection and quarter-light etching")
@@ -226,22 +259,29 @@ func _check_graphics(world: Node, street: Node) -> void:
 
 	settings.set_graphics_preset("economy")
 	_check(not sun.shadow_enabled and pavement.get_shader_parameter("use_baked_shadow")
-		and not pavement.get_shader_parameter("material_detail") and not environment.ssao_enabled,
+		and not pavement.get_shader_parameter("project_car_shadow")
+		and not pavement.get_shader_parameter("material_detail") and not environment.ssao_enabled and not root.use_occlusion_culling,
 		"economy uses baked shadows without the detail pass")
 	settings.set_graphics_preset("high")
-	_check(sun.shadow_enabled and not pavement.get_shader_parameter("use_baked_shadow") and environment.ssao_enabled,
-		"quality uses dynamic shadows and enables ambient occlusion")
 	var caster := street.find_children("Alvenaria_*", "MeshInstance3D", false, false).front() as MeshInstance3D
-	var quality_caster := caster.cast_shadow
+	_check(sun.shadow_enabled and not pavement.get_shader_parameter("use_baked_shadow")
+		and not pavement.get_shader_parameter("project_car_shadow") and environment.ssao_enabled
+		and caster.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and root.use_occlusion_culling,
+		"quality uses live solar shadows and ambient occlusion")
+	_check(settings.use_msaa() and not settings.graphics.adaptive_resolution and settings.graphics.resolution == "1920x1080",
+		"quality uses native edge smoothing at a fixed 1080p target")
+	_check(cabin_trim != null and cabin_trim.shader == preload("res://assets/shaders/hatch_cabin_trim.gdshader"),
+		"quality restores the detailed trim shader")
+	settings.set_graphics("dynamic_sun", false)
+	_check(not sun.shadow_enabled and pavement.get_shader_parameter("use_baked_shadow")
+		and pavement.get_shader_parameter("project_car_shadow")
+		and caster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"turning off live shadows selects the baked light and projected Gol shadow")
 	settings.set_graphics_preset("medium")
-	_check(sun.shadow_enabled and not environment.ssao_enabled and pavement.get_shader_parameter("material_detail"),
-		"balanced restores material detail with the lower post-processing cost")
-	var balanced_caster := caster.cast_shadow
-	var balanced_bake: bool = pavement.get_shader_parameter("use_baked_shadow")
-	settings.set_graphics_preset("high")
-	_check(quality_caster != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		and balanced_caster == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and balanced_bake
-		and caster.cast_shadow == quality_caster, "static casters switch back to realtime shadows when Quality is restored")
+	_check(not sun.shadow_enabled and not environment.ssao_enabled and settings.use_msaa()
+		and pavement.get_shader_parameter("material_detail")
+		and pavement.get_shader_parameter("project_car_shadow"),
+		"balanced restores MSAA and baked sunlight with the projected Gol shadow")
 	settings.set_graphics_preset("economy")
 
 

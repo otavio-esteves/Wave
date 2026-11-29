@@ -9,6 +9,8 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/hatch_1000/steering.tres" id="6_steering"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/hatch_1000/body_shadow.res" id="7_shadow_shell"]
+[ext_resource type="ArrayMesh" path="res://assets/models/hatch_1000/key_ring.res" id="8_key_ring"]
+[ext_resource type="Script" path="res://scripts/vehicle/hatch_key_ring.gd" id="9_key_ring_motion"]
 
 [sub_resource type="ShaderMaterial" id="contact_material"]
 shader = ExtResource("4_shadow")
@@ -38,6 +40,11 @@ cast_shadow = 0
 [node name="BodyShadow" type="MeshInstance3D" parent="Visuals/Body"]
 mesh = ExtResource("7_shadow_shell")
 cast_shadow = 3
+
+[node name="IgnitionKeyRing" type="MeshInstance3D" parent="Visuals/Body"]
+mesh = ExtResource("8_key_ring")
+cast_shadow = 0
+script = ExtResource("9_key_ring_motion")
 
 [node name="SteeringWheel" type="MeshInstance3D" parent="Visuals/Body"]
 position = Vector3(-0.34, 0.502, -0.196)

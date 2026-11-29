@@ -28,6 +28,7 @@ var _surface: SurfaceTool
 var _frame := Transform3D.IDENTITY
 var _sectors: Dictionary[Vector2i, SurfaceTool] = {}
 var _material := ShaderMaterial.new()
+var _solid_boxes: Array[AABB] = []
 
 
 func _init() -> void:
@@ -62,6 +63,7 @@ func _init() -> void:
 
 func begin(frame: Transform3D) -> void:
 	_frame = frame
+	_solid_boxes.clear()
 	var side := -1 if frame.basis.z.x > 0.0 else 1
 	var key := Vector2i(side, floori(frame.origin.z / SECTOR_LENGTH))
 	if not _sectors.has(key):
@@ -89,6 +91,10 @@ func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion
 	quad(e, a, d, h, finish, color, occlusion)
 	quad(d, c, g, h, finish, color, occlusion)
 	quad(e, f, b, a, finish, color, occlusion * 0.75)
+	# Only record solid, previously emitted boxes in the same local frame.
+	# The inset protects faces that share a plane or form a visible seam.
+	if size[size.min_axis_index()] > 0.002:
+		_solid_boxes.append(AABB(low, size).grow(-0.001))
 
 
 func eased_box(center: Vector3, size: Vector3, radius: float, finish: Finish, color: Color, occlusion := 1.0) -> void:
@@ -120,6 +126,12 @@ func triangle(a: Vector3, b: Vector3, c: Vector3, finish: Finish, color: Color, 
 
 
 func _face(points: Array[Vector3], along: Vector3, rise: Vector3, finish: Finish, color: Color, occlusion: float) -> void:
+	var bounds := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	for solid in _solid_boxes:
+		if solid.encloses(bounds):
+			return
 	var normal := along.cross(rise).normalized()
 	if normal.is_zero_approx():
 		return

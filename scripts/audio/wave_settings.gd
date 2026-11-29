@@ -3,24 +3,37 @@ extends Node
 # Keep the shared shader include alive across asynchronous map changes.
 const CAR_REFLECTION_INCLUDE := preload("res://assets/shaders/hatch_reflections.gdshaderinc")
 const SETTINGS_PATH := "user://wave-settings.cfg"
+const GRAPHICS_REVISION := 1
 const ROAD_VOICE_BUS := &"Gol"
 const DEFAULTS := {"Master": 0.8, "Motor": 0.7, "Ambiente": 0.65, "Música": 0.45}
-const GRAPHICS_DEFAULTS := {"fullscreen": false, "vsync": true, "shadows": false, "antialiasing": false, "material_detail": false, "post_effects": false, "resolution": "1280x720", "fps_limit": 0}
+const GRAPHICS_DEFAULTS := {
+	"fullscreen": false, "vsync": true, "shadows": false, "dynamic_sun": false,
+	"antialiasing": false, "material_detail": false, "post_effects": false,
+	"resolution": "1280x720", "adaptive_resolution": false, "fps_limit": 0,
+}
+const AdaptiveResolution = preload("res://scripts/ui/adaptive_resolution.gd")
 const FPS_LIMITS := [0, 30, 60, 120]
 const RESOLUTIONS := {"960x540": Vector2i(960, 540), "1280x720": Vector2i(1280, 720), "1600x900": Vector2i(1600, 900), "854x480": Vector2i(854, 480), "1920x1080": Vector2i(1920, 1080)}
 const GRAPHICS_PRESETS := {
-	"legacy": {"resolution": "1280x720", "shadows": false, "antialiasing": false, "material_detail": false, "post_effects": false},
-	"medium": {"resolution": "1280x720", "shadows": true, "antialiasing": true, "material_detail": true, "post_effects": false},
-	"high": {"resolution": "1920x1080", "shadows": true, "antialiasing": true, "material_detail": true, "post_effects": true},
-	"economy": {"resolution": "854x480", "shadows": false, "antialiasing": false, "material_detail": false, "post_effects": false},
+	"legacy": {"resolution": "1280x720", "shadows": false, "dynamic_sun": false, "antialiasing": false,
+		"material_detail": false, "post_effects": false, "adaptive_resolution": false},
+	"medium": {"resolution": "1280x720", "shadows": true, "dynamic_sun": false, "antialiasing": true,
+		"material_detail": true, "post_effects": false, "adaptive_resolution": false},
+	"high": {"resolution": "1920x1080", "shadows": true, "dynamic_sun": true, "antialiasing": true,
+		"material_detail": true, "post_effects": true, "adaptive_resolution": false},
+	"economy": {"resolution": "854x480", "shadows": false, "dynamic_sun": false, "antialiasing": false,
+		"material_detail": false, "post_effects": false, "adaptive_resolution": false},
 }
 var volumes: Dictionary = DEFAULTS.duplicate()
 var graphics: Dictionary = GRAPHICS_DEFAULTS.duplicate()
+var persist_settings := true
 var _save_timer: Timer
 var _window_timer: Timer
 var _quitting := false
 var _project_3d_scale := 1.0
 var _project_lod_threshold := 1.0
+var _adaptive := AdaptiveResolution.new()
+var _frame_usec := 0
 var road_filter: AudioEffectLowPassFilter
 
 
@@ -88,7 +101,21 @@ func reload_settings() -> void:
 			graphics[key] = stored if stored is int and stored in FPS_LIMITS else graphics_defaults[key]
 		else:
 			graphics[key] = stored if stored is bool else graphics_defaults[key]
+	if result == OK and config.get_value("graphics", "revision", 0) == 0:
+		_migrate_quality(config)
 	apply_graphics()
+
+
+func _migrate_quality(config: ConfigFile) -> void:
+	if not config.has_section_key("graphics", "dynamic_sun"):
+		# Before this switch existed, the photographic profile used live shadows.
+		graphics["dynamic_sun"] = graphics["shadows"] and graphics["post_effects"]
+	elif (graphics.resolution == "1920x1080" and graphics.shadows and graphics.antialiasing
+			and graphics.material_detail and graphics.post_effects and graphics.adaptive_resolution
+			and not graphics.dynamic_sun):
+		# Replace the defaults from the previous Quality preset on existing saves.
+		graphics["adaptive_resolution"] = false
+		graphics["dynamic_sun"] = true
 
 
 func set_graphics(key: String, value: Variant) -> void:
@@ -138,10 +165,16 @@ func get_graphics_preset() -> String:
 
 
 func apply_graphics() -> void:
+	# At low detail on the short street, CPU occlusion tests cost more
+	# frame time than the small batches they hide.
+	get_window().use_occlusion_culling = graphics.material_detail and ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling")
+	_adaptive.reset()
+	_frame_usec = 0
+	set_process(graphics["adaptive_resolution"] and DisplayServer.get_name() != "headless")
 	if DisplayServer.get_name() != "headless":
 		Engine.max_fps = graphics["fps_limit"]
 		var window := get_tree().root
-		window.msaa_3d = Viewport.MSAA_2X if graphics["antialiasing"] else Viewport.MSAA_DISABLED
+		window.msaa_3d = Viewport.MSAA_2X if use_msaa() else Viewport.MSAA_DISABLED
 		var mode := Window.MODE_FULLSCREEN if graphics["fullscreen"] else Window.MODE_WINDOWED
 		if window.mode != mode:
 			window.mode = mode
@@ -155,25 +188,49 @@ func apply_graphics() -> void:
 	get_tree().call_group("driving_world", "apply_graphics")
 
 
+func use_msaa() -> bool:
+	return graphics["antialiasing"]
+
+
+func _process(_delta: float) -> void:
+	if get_tree().paused or not get_window().has_focus():
+		if _frame_usec != 0:
+			_adaptive.restart_sampling()
+			_frame_usec = 0
+		return
+	var now := Time.get_ticks_usec()
+	var previous := _frame_usec
+	_frame_usec = now
+	if previous != 0 and _adaptive.observe(float(now - previous) / 1000000.0):
+		_apply_3d_scale()
+
+
 func viewport_pixel_size() -> Vector2i:
 	var window := get_window()
 	return Vector2i((window.get_visible_rect().size * window.get_stretch_transform().get_scale()).round())
 
 
+func render_pixel_size() -> Vector2i:
+	return Vector2i(Vector2(viewport_pixel_size()) * get_window().scaling_3d_scale).maxi(1)
+
+
 func _apply_3d_scale() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var scale := _project_3d_scale
+	var base_scale := _project_3d_scale
 	if graphics["fullscreen"]:
 		var viewport_size := Vector2(viewport_pixel_size())
 		var target := Vector2(RESOLUTIONS[graphics["resolution"]])
 		var fit := target / viewport_size.max(Vector2.ONE)
-		scale = minf(scale, minf(fit.x, fit.y))
+		base_scale = minf(base_scale, minf(fit.x, fit.y))
+	var scale := base_scale
+	if graphics["adaptive_resolution"]:
+		scale *= _adaptive.get_scale()
 	var window := get_window()
 	if not is_equal_approx(window.scaling_3d_scale, scale):
 		window.scaling_3d_scale = scale
-	# Godot evaluates LOD against the viewport width. Use the actual 3D pixel size.
-	var lod_threshold := _project_lod_threshold / window.scaling_3d_scale
+	# Keep geometry LOD stable when the adaptive scale changes during a drive.
+	var lod_threshold := _project_lod_threshold / base_scale
 	if not is_equal_approx(window.mesh_lod_threshold, lod_threshold):
 		window.mesh_lod_threshold = lod_threshold
 
@@ -205,11 +262,14 @@ func _apply_volume(bus: String, value: float) -> void:
 
 
 func save_settings() -> void:
+	if not persist_settings:
+		return
 	var config := ConfigFile.new()
 	for bus: String in volumes:
 		config.set_value("audio", bus, volumes[bus])
 	for key: String in graphics:
 		config.set_value("graphics", key, graphics[key])
+	config.set_value("graphics", "revision", GRAPHICS_REVISION)
 	var result := config.save(SETTINGS_PATH)
 	if result != OK:
 		push_warning("Wave could not save volume settings: %s" % error_string(result))

@@ -6,10 +6,8 @@ const MARK_WIDTH := 0.087
 const CULL_DISTANCE := 62.0
 const CLOUD_SHADER = preload("res://assets/shaders/vehicle/tire_cloud.gdshader")
 const RUBBER_SHADER = preload("res://assets/shaders/vehicle/rubber_on_road.gdshader")
-const MARK_UV := [Vector2.ZERO, Vector2.DOWN, Vector2.RIGHT, Vector2.ONE]
 const CLOUD_LIMIT := 38
 const CLOUD_LIFETIME := 1.08
-const MARK_UPLOAD_INTERVAL := 1.0 / 30.0
 
 class Puff:
 	var position := Vector3.ZERO
@@ -23,20 +21,16 @@ class Puff:
 var _car: PlayerCar
 var _last_contact: Array[Vector3] = [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 var _emission_delay := Vector4.ZERO
-var _marks: Array[PackedVector3Array] = []
+var _marks := MultiMesh.new()
+var _next_mark := 0
 var _puffs: Array[Puff] = []
 var _pool: Array[Puff] = []
-var _opacities := PackedFloat32Array()
-var _map_mesh := ArrayMesh.new()
-var _mark_instance := MeshInstance3D.new()
 var _mark_finish := ShaderMaterial.new()
 var _cloud := MultiMeshInstance3D.new()
 var _cloud_material := ShaderMaterial.new()
 var _cloud_interval := 0.073
 var _daylight := -1.0
 var _random := RandomNumberGenerator.new()
-var _marks_dirty := false
-var _mark_upload_delay := 0.0
 var visual_road_wetness: Callable
 
 
@@ -44,10 +38,20 @@ func _ready() -> void:
 	_car = get_parent().get_node("PlayerCar")
 	_car.car_reset.connect(clear)
 	_mark_finish.shader = RUBBER_SHADER
-	_mark_instance.name = "Rubber"
-	_mark_instance.mesh = _map_mesh
-	_mark_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_mark_instance)
+	_mark_finish.set_shader_parameter("mark_capacity", MARK_LIMIT)
+	_mark_finish.set_shader_parameter("cull_distance", CULL_DISTANCE)
+	_marks.transform_format = MultiMesh.TRANSFORM_3D
+	_marks.use_custom_data = true
+	_marks.mesh = QuadMesh.new()
+	_marks.instance_count = MARK_LIMIT
+	_marks.visible_instance_count = 0
+	var rubber := MultiMeshInstance3D.new()
+	rubber.name = "Rubber"
+	rubber.multimesh = _marks
+	rubber.material_override = _mark_finish
+	rubber.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rubber.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(rubber)
 	_random.seed = 3141
 	_pool.resize(CLOUD_LIMIT)
 	for index in CLOUD_LIMIT:
@@ -61,6 +65,7 @@ func set_material_detail(enabled: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	var speed := _car.get_speed_kmh() / 3.6
+	var first_slot := _next_mark
 	for index in 4:
 		var contact := _car.tire_contact(index)
 		_emission_delay[index] = maxf(0.0, _emission_delay[index] - delta)
@@ -70,7 +75,7 @@ func _physics_process(delta: float) -> void:
 		var asphalt: bool = contact.get("surface", "") == "asfalto"
 		var loose: bool = contact.get("surface", "") in ["gramado", "acostamento"]
 		var wetness := float(contact.get("wetness", _car.road_wetness))
-		var use_visual_wetness := asphalt and visual_road_wetness.is_valid()
+		var use_visual_wetness := asphalt and speed > 5.8 and visual_road_wetness.is_valid()
 		if use_visual_wetness:
 			wetness = visual_road_wetness.call(contact.position)
 		var spray := asphalt and wetness > 0.5 and speed > 5.8
@@ -84,14 +89,11 @@ func _physics_process(delta: float) -> void:
 				_spawn_puff(contact.position + contact.normal * 0.20, density, loose, spray)
 				_emission_delay[index] = _cloud_interval * (1.35 if index < 2 and (spray or loose) else 1.0)
 		if asphalt and not spray and scrub > 0.29:
-			_marks_dirty = _add_mark(index, contact, scrub) or _marks_dirty
+			_add_mark(index, contact, scrub)
 		else:
 			_last_contact[index] = Vector3.INF
-	_mark_upload_delay = maxf(0.0, _mark_upload_delay - delta)
-	if _marks_dirty and _mark_upload_delay <= 0.0:
-		_draw_marks()
-		_marks_dirty = false
-		_mark_upload_delay = MARK_UPLOAD_INTERVAL
+	if first_slot != _next_mark:
+		_publish_marks()
 	_update_cloud(delta)
 
 
@@ -102,69 +104,41 @@ func set_daylight(value: float) -> void:
 		_cloud_material.set_shader_parameter("daylight", tint)
 
 
-func _add_mark(index: int, contact: Dictionary, strength: float) -> bool:
+func _add_mark(index: int, contact: Dictionary, strength: float) -> void:
 	var position: Vector3 = contact.position + contact.normal * 0.017
 	var last := _last_contact[index]
 	if not last.is_finite() or position.distance_squared_to(last) > 3.24:
 		_last_contact[index] = position
-		return false
-	if position.distance_squared_to(last) < MARK_SPACING * MARK_SPACING:
-		return false
-	var side := (position - last).cross(contact.normal).normalized() * MARK_WIDTH
-	_marks.append(PackedVector3Array([last - side, position - side, last + side, position + side]))
-	_opacities.append(lerpf(0.13, 0.44, strength))
-	if _marks.size() > MARK_LIMIT:
-		_marks.pop_front()
-		_opacities.remove_at(0)
-	_last_contact[index] = position
-	return true
-
-
-func _draw_marks() -> void:
-	_map_mesh.clear_surfaces()
-	var vertices := PackedVector3Array()
-	var colors := PackedColorArray()
-	var uvs := PackedVector2Array()
-	var indices := PackedInt32Array()
-	var point := _car.global_position
-	for index in _marks.size():
-		var mark := _marks[index]
-		if mark[0].distance_squared_to(point) > CULL_DISTANCE * CULL_DISTANCE:
-			continue
-		var strength := _opacities[index] * smoothstep(0.0, 28.0, MARK_LIMIT - _marks.size() + index)
-		var start := vertices.size()
-		vertices.append_array(mark)
-		for uv: Vector2 in MARK_UV:
-			colors.append(Color(1.0, 1.0, 1.0, strength))
-			uvs.append(uv)
-		indices.append(start)
-		indices.append(start + 1)
-		indices.append(start + 2)
-		indices.append(start + 2)
-		indices.append(start + 1)
-		indices.append(start + 3)
-	if vertices.is_empty():
 		return
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	_map_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_map_mesh.surface_set_material(0, _mark_finish)
+	var segment := position - last
+	if segment.length_squared() < MARK_SPACING * MARK_SPACING:
+		return
+	var side := segment.cross(contact.normal).normalized() * MARK_WIDTH
+	# The unit quad spans -0.5 to +0.5 on X and Y.
+	var axes := Basis(side * 2.0, segment, contact.normal)
+	_marks.set_instance_transform(_next_mark, Transform3D(axes, last + segment * 0.5))
+	_marks.set_instance_custom_data(_next_mark, Color(lerpf(0.13, 0.44, strength), 0, 0, 0))
+	_next_mark = (_next_mark + 1) % MARK_LIMIT
+	_last_contact[index] = position
+
+
+func _publish_marks() -> void:
+	if _marks.visible_instance_count < MARK_LIMIT:
+		# At wraparound, every slot has been initialized.
+		_marks.visible_instance_count = _next_mark if _next_mark >= _marks.visible_instance_count else MARK_LIMIT
+	# The shader culls by segment center. Allow for its two ends in the batch bounds.
+	_marks.custom_aabb = AABB(_car.global_position, Vector3.ZERO).grow(CULL_DISTANCE + 1.0)
+	_mark_finish.set_shader_parameter("oldest_slot", _next_mark)
+	_mark_finish.set_shader_parameter("car_position", _car.global_position)
 
 
 func clear() -> void:
-	_marks.clear()
+	_next_mark = 0
+	_marks.visible_instance_count = 0
 	_pool.append_array(_puffs)
 	_puffs.clear()
-	_opacities.clear()
 	_last_contact.fill(Vector3.INF)
 	_emission_delay = Vector4.ZERO
-	_marks_dirty = false
-	_mark_upload_delay = 0.0
-	_map_mesh.clear_surfaces()
 	_cloud.multimesh.visible_instance_count = 0
 
 

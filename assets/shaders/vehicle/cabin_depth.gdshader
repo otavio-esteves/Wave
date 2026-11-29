@@ -1,14 +1,8 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
-uniform bool transparent_surface = false;
 varying float depth;
 
 void vertex() {
-	// The shared mesh still contains the glass. Collapse its triangles
-	// before rasterization so large windows consume no fill rate.
-	if (transparent_surface) {
-		VERTEX = vec3(0.0);
-	}
 	depth = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z / 6.0;
 }
 
