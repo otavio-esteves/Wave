@@ -22,10 +22,10 @@ const F = Facades.Facade
 const LEFT := [
 	[5.6, 8.35, 4.02, F.IVORY, 1.05, true], [15.7, 7.8, 7.76, F.GARAGE, 0.56, false],
 	[25.0, 8.7, 5.49, F.WORKSHOP, 0.90, false], [36.8, 6.8, 8.36, F.BLUE, 1.18, false],
-	[45.9, 8.2, 5.87, F.BRICK, 0.25, true], [56.7, 7.0, 3.63, F.MARKET, 3.41, true],
+	[45.9, 8.2, 5.87, F.BRICK, 1.05, true], [56.7, 7.0, 3.63, F.MARKET, 3.41, true],
 	[68.8, 8.1, 5.30, F.IVORY, 0.94, true], [78.1, 7.2, 7.74, F.OLIVE, 0.44, false],
 	[89.7, 8.9, 5.52, F.GARAGE, 0.37, false], [101.0, 7.4, 5.8, F.BRICK, 0.48, true],
-	[112.7, 8.3, 3.81, F.OLIVE, 2.05, true], [122.0, 7.7, 7.24, F.BLUE, 0.48, false],
+	[112.7, 8.3, 3.81, F.OLIVE, 2.05, true], [122.0, 7.7, 7.24, F.BLUE, 1.78, false],
 	[129.7, 7.2, 5.6, F.IVORY, 0.53, false], [142.4, 8.6, 6.21, F.GARAGE, 0.31, true],
 ]
 const RIGHT := [
@@ -34,7 +34,7 @@ const RIGHT := [
 	[48.6, 7.3, 7.65, F.BLUE, 0.86, false], [56.3, 7.8, 4.42, F.IVORY, 2.28, true],
 	[65.9, 7.3, 3.74, F.BRICK, 1.46, true], [77.7, 8.7, 6.29, F.GARAGE, 0.28, false],
 	[88.4, 8.4, 7.48, F.OLIVE, 0.68, false], [97.9, 7.9, 5.32, F.BRICK, 0.92, true],
-	[105.1, 6.8, 6.1, F.IVORY, 0.26, false], [115.8, 7.8, 5.55, F.BLUE, 1.34, true],
+	[105.1, 6.8, 6.1, F.IVORY, 1.04, false], [115.8, 7.8, 5.55, F.BLUE, 1.34, true],
 	[127.9, 8.4, 3.85, F.OLIVE, 2.11, true], [143.0, 9.4, 6.29, F.BRICK, 0.68, true],
 ]
 const STUCCO = preload("res://assets/textures/neighborhood/stucco-albedo.res")
@@ -66,6 +66,8 @@ func build() -> Node3D:
 	center_batches_vertically = true
 	begin("RuaDasJabuticabeiras", "StreetObjects")
 	StreetMeshes.install(meshes)
+	meshes["bakery_customer"] = ParkedCar.build()
+	meshes["service_car"] = meshes["bakery_customer"]
 	_setup_finishes()
 	_install_plant_meshes()
 	var ground := Ground.new()
@@ -96,7 +98,7 @@ func build() -> Node3D:
 	finish()
 	_finish_foliage()
 	_finish_lights()
-	_finish_canvas()
+	_finish_street_materials()
 	scene_root.set_meta("street_length", Layout.LENGTH)
 	scene_root.set_meta("facade_count", LEFT.size() + RIGHT.size())
 	return scene_root
@@ -137,13 +139,6 @@ func _setup_finishes() -> void:
 	materials["steel_gate"].roughness = 0.65
 	materials["awning_metal"].metallic = 0.27
 	materials["awning_metal"].roughness = 0.67
-	materials["parked_car"].vertex_color_use_as_albedo = true
-	materials["parked_car"].vertex_color_is_srgb = true
-	materials["parked_car"].roughness = 0.43
-	materials["service_car"].vertex_color_use_as_albedo = true
-	materials["service_car"].vertex_color_is_srgb = true
-	materials["service_car"].metallic = 0.16
-	materials["service_car"].roughness = 0.39
 	materials["wood"].albedo_texture = preload("res://assets/textures/neighborhood/timber-albedo.res")
 	materials["wood"].uv1_triplanar = true
 	materials["wood"].uv1_world_triplanar = true
@@ -276,10 +271,23 @@ func _finish_lights() -> void:
 			instance.visibility_range_end = 105.0
 
 
-func _finish_canvas() -> void:
+func _finish_street_materials() -> void:
 	var canvas := ShaderMaterial.new()
 	canvas.shader = preload("res://assets/shaders/jabuticabeiras/awning.gdshader")
 	canvas.set_shader_parameter("shop_finishes", Masonry.SHOP_FINISHES)
+	var enamel := ShaderMaterial.new()
+	enamel.shader = preload("res://assets/shaders/jabuticabeiras/parked_car.gdshader")
+	enamel.set_shader_parameter("sky", Masonry.CLOUDS)
+	enamel.set_shader_parameter("frontage", Masonry.FRONTAGE_REFLECTION)
+	enamel.set_shader_parameter("enamel", Color("43716f"))
+	enamel.set_shader_parameter("headlamp", preload("res://assets/textures/hatch_1000/farol.jpg"))
+	enamel.set_shader_parameter("taillamp", preload("res://assets/textures/hatch_1000/lanterna.jpg"))
+	enamel.set_shader_parameter("indicator", preload("res://assets/textures/hatch_1000/seta.jpg"))
+	enamel.set_shader_parameter("plate", preload("res://assets/textures/hatch_1000/placa.png"))
+	enamel.set_shader_parameter("reverse_light", preload("res://assets/textures/hatch_1000/re.jpg"))
+	enamel.set_shader_parameter("tire", preload("res://assets/textures/hatch_1000/pneu.png"))
+	var service_enamel := enamel.duplicate() as ShaderMaterial
+	service_enamel.set_shader_parameter("enamel", Color("c5baa0"))
 	var market_canvas := canvas.duplicate() as ShaderMaterial
 	market_canvas.set_shader_parameter("colored_canvas", true)
 	market_canvas.set_shader_parameter("fabric_dye", Color("963c31"))
@@ -289,6 +297,10 @@ func _finish_canvas() -> void:
 				node.material_override = canvas
 			elif node.material_override == materials["awning_market"]:
 				node.material_override = market_canvas
+			elif node.material_override == materials["parked_car"]:
+				node.material_override = enamel
+			elif node.material_override == materials["service_car"]:
+				node.material_override = service_enamel
 
 
 func _frontage(facades: RefCounted, lots: Array, side: float) -> void:
@@ -300,7 +312,13 @@ func _frontage(facades: RefCounted, lots: Array, side: float) -> void:
 		var setback: float = lot[4]
 		var curb := maxf(Layout.half_width(station), maxf(Layout.half_width(station - width * 0.5), Layout.half_width(station + width * 0.5)))
 		var offset := side * (curb + Layout.SIDEWALK_WIDTH + setback)
-		var land := _edge(station, offset, 0.13)
+		# Level shop floors span several metres of rising ground behind the walk.
+		var floor_lift := 0.13
+		if lot[3] == F.WORKSHOP:
+			floor_lift += 0.12
+		elif lot[3] == F.MARKET:
+			floor_lift += 0.52
+		var land := _edge(station, offset, floor_lift)
 		var depth := 6.6 + float(index % 4) * 0.77
 		facades.add(land, width, height, depth, _facade_yaw(station, side), lot[3], lot[5], 14 + index * 6 + int(side > 0.0))
 	# Infill behind the lots defines the back of the playable corridor.
@@ -560,6 +578,7 @@ func _ground_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, 
 
 
 func planter(site: Vector3, size: float, yaw: float) -> void:
+	add_collision(site + Vector3.UP * size * 0.23, Vector3(0.55, 0.44, 0.55) * size, yaw)
 	add_instance("planter", "planter", site + Vector3.UP * size * 0.23, Vector3(0.64, 0.44, 0.64) * size, yaw)
 	add_instance("planter", "soil", site + Vector3.UP * size * 0.43, Vector3(0.55, 0.05, 0.55) * size, yaw, false)
 	understory(site + Vector3.UP * size * 0.43, size, yaw, true)
@@ -570,14 +589,27 @@ func _surface_position(station: float, offset: float) -> Vector3:
 
 
 func _parked_car() -> void:
-	var station := 62.2
-	var offset := Layout.half_width(station) + 3.58
-	var origin := _surface_position(station, offset) + Vector3.UP * 0.35
+	var station := 5.4
+	var offset := Layout.half_width(station) - 1.24
+	# Park in the widened lower square. Align both axles to the grade.
+	var rear := Layout.position_at(station - 1.14, offset, Ground.surface_lift(station - 1.14, offset))
+	var front := Layout.position_at(station + 1.14, offset, Ground.surface_lift(station + 1.14, offset))
 	var across := Layout.right(station)
-	var yaw := -atan2(across.y, across.x)
-	meshes["bakery_customer"] = ParkedCar.build_traffic(Color("50626e"), 0, true)
-	add_instance("bakery_customer", "parked_car", origin, Vector3.ONE, yaw)
-	add_collision(origin + Vector3.UP * 0.32, Vector3(1.72, 1.13, 4.13), yaw)
+	var right := Vector3(across.x, -0.014, across.y).normalized()
+	var up := right.cross(front - rear).normalized()
+	var forward := up.cross(right).normalized()
+	var frame := Transform3D(Basis(right, up, -forward), (front + rear) * 0.5 + up * 0.345)
+	add_transformed_instance("bakery_customer", "parked_car", frame)
+	add_parked_collision(frame, meshes["bakery_customer"].get_aabb())
+
+
+func add_parked_collision(frame: Transform3D, bounds: AABB) -> void:
+	var indices: PackedInt32Array = _colliders.get_meta("parked_vehicle_shapes", PackedInt32Array())
+	indices.append(_colliders.get_child_count())
+	add_collision(frame * bounds.get_center(), bounds.size)
+	var collider := _colliders.get_child(-1) as CollisionShape3D
+	collider.basis = frame.basis.orthonormalized()
+	_colliders.set_meta("parked_vehicle_shapes", indices)
 
 
 func _tree(site: Vector3, size: float, species: int, solid: bool) -> void:

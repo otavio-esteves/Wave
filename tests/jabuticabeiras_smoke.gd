@@ -71,6 +71,7 @@ func _run() -> void:
 	_check(_supported(street.get_node("StreetSupport")), "both lanes and sidewalks have continuous support")
 	_check(_blocked(street.get_node("StreetObjects"), 2.4, -1.6)
 		and _blocked(street.get_node("StreetObjects"), 153.7, 158.0), "the street ends at visible colliders")
+	_check_frontage_contacts(street)
 	_check_graphics(world, street)
 
 	var stayed_on_road := true
@@ -283,6 +284,70 @@ func _check_graphics(world: Node, street: Node) -> void:
 		and pavement.get_shader_parameter("project_car_shadow"),
 		"balanced restores MSAA and baked sunlight with the projected Gol shadow")
 	settings.set_graphics_preset("economy")
+
+
+func _check_frontage_contacts(street: Node3D) -> void:
+	var fronts := street.get_node("ColisoesDasFachadas") as StaticBody3D
+	# The hardware shop has a closed shutter beside its display. Sweep the
+	# production Gol above the threshold so contact can only come from the door.
+	var station := 24.5
+	var across := Layout.right(station)
+	var yaw := atan2(-across.x, -across.y)
+	var door := Layout.position_at(station, Layout.half_width(station) + Layout.SIDEWALK_WIDTH + 0.84, 0.13)
+	var facade := Transform3D(Basis(Vector3.UP, yaw), door)
+	var body := _car.get_node("Visuals/Body") as MeshInstance3D
+	var bounds := body.transform * body.get_aabb()
+	for angle: float in [0.0, PI, PI * 0.5]:
+		var orientation := Basis(Vector3.UP, angle)
+		var extent := Transform3D(orientation, Vector3.ZERO) * bounds
+		var start := facade * Transform3D(orientation, Vector3(7.1 * 0.305, 0.86, 3.3))
+		var impact := KinematicCollision3D.new()
+		var hit := _car.test_move(start, -facade.basis.z * 4.0, impact)
+		var skin_z := 3.3 - impact.get_travel().length() + extent.position.z
+		_check(hit and impact.get_collider() == fronts and skin_z >= -0.15 and skin_z < 0.20,
+			"the visible Gol stops at the shutter front, rear and side (angle %.2f, clearance %.3f m)" % [angle, skin_z])
+	var parked := street.find_child("bakery_customer_*", false, false) as MultiMeshInstance3D
+	var transform_3d: Transform3D = parked.transform * parked.multimesh.instance_transforms[0]
+	var car_bounds := parked.multimesh.mesh.get_aabb()
+	var space := fronts.get_world_3d().direct_space_state
+	var tire_contact := true
+	for side: float in [-1.0, 1.0]:
+		for axle: float in [-1.179, 1.179]:
+			var tire := transform_3d * Vector3(side * 0.68, -0.35, axle)
+			var ray := PhysicsRayQueryParameters3D.create(tire + Vector3.UP * 0.10, tire - Vector3.UP * 0.10)
+			ray.exclude = [street.get_node("StreetObjects").get_rid()]
+			var ground := space.intersect_ray(ray)
+			tire_contact = tire_contact and ground.get("collider") == street.get_node("StreetSupport") and absf(tire.y - ground.position.y) < 0.026
+	_check(tire_contact, "all four parked tires meet the sloping asphalt")
+	var service := street.find_child("service_car_*", false, false) as MultiMeshInstance3D
+	var service_frame: Transform3D = service.transform * service.multimesh.instance_transforms[0]
+	var envelope := BoxShape3D.new()
+	envelope.size = Vector3(1.52, 0.48, 3.77)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = envelope
+	query.transform = service_frame.translated_local(Vector3(0, 0.31, -0.04))
+	query.exclude = [street.get_node("StreetObjects").get_rid()]
+	_check(space.intersect_shape(query, 1).is_empty(), "the service car clears the workshop walls and workbench")
+	var in_bay := true
+	for corner in 8:
+		var point := transform_3d * car_bounds.get_endpoint(corner)
+		var road := Layout.coordinates(Vector2(point.x, point.z))
+		in_bay = in_bay and road.x < Layout.half_width(road.y) - 0.05 and road.x > Layout.HALF_WIDTH
+	_check(in_bay, "the entire parked car fits between the through lane and the curb of the widened square")
+	var tires := street.find_child("bike_tire_*", false, false) as MultiMeshInstance3D
+	var bike := AABB()
+	for wheel: Transform3D in tires.multimesh.instance_transforms:
+		var bounds_3d: AABB = (tires.transform * wheel) * tires.multimesh.mesh.get_aabb()
+		bike = bounds_3d if bike.size == Vector3.ZERO else bike.merge(bounds_3d)
+	bike = bike.grow(0.33)
+	bike.size.y += 0.38
+	var clear := true
+	for pattern in ["planter_planter_*", "fern_fern_*", "hydrangea_hydrangea_*", "xanadu_xanadu_*"]:
+		for node: MultiMeshInstance3D in street.find_children(pattern, "MultiMeshInstance3D", false, false):
+			for placement: Transform3D in node.multimesh.instance_transforms:
+				var plant: AABB = (node.transform * placement) * node.multimesh.mesh.get_aabb()
+				clear = clear and not bike.intersects(plant)
+	_check(clear, "the bicycle wheels, handlebars and basket clear the sidewalk plants")
 
 
 func _supported(ground: StaticBody3D) -> bool:

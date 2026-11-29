@@ -57,7 +57,7 @@ void fragment() {
 		tint = flower_tint.rgb * mix(0.73, 0.98, COLOR.g);
 		leaf_color = leaf.rgb;
 	}
-	float canopy_open = mix(0.54, 1.0, exposure) * mix(0.82, 1.07, skylight);
+	float canopy_open = mix(0.59, 1.0, exposure) * mix(0.85, 1.04, skylight);
 	ALBEDO = leaf_color * tint * canopy_open;
 	AO = mix(0.46, 1.0, exposure) * mix(0.78, 1.0, skylight);
 	AO_LIGHT_AFFECT = 0.29;
@@ -65,8 +65,8 @@ void fragment() {
 	SPECULAR = flowers ? 0.19 : 0.25;
 	BACKLIGHT = leaf_color * mix(vec3(0.077, 0.101, 0.042), vec3(0.23, 0.24, 0.083), transmitted);
 	vec3 canopy_sky = vec3(0.090, 0.139, 0.162) * skylight * (0.35 + 0.65 * outward);
-	vec3 passage = vec3(0.79, 0.61, 0.17) * transmitted * (flowers ? 0.062 : 0.12);
-	EMISSION = leaf_color * (canopy_sky * 0.44 + passage + vec3(0.39, 0.25, 0.09) * crown_lighting.y * 0.24);
+	vec3 passage = vec3(0.69, 0.76, 0.28) * transmitted * (flowers ? 0.062 : 0.15);
+	EMISSION = leaf_color * (canopy_sky * 0.74 + passage + vec3(0.39, 0.25, 0.09) * crown_lighting.y * 0.24);
 	if (distant_grove) {
 		EMISSION += vec3(0.019, 0.028, 0.033) * (0.48 + luma * 0.38 + outward * 0.42);
 	}

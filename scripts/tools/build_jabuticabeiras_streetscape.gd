@@ -22,9 +22,9 @@ func build() -> void:
 
 func _bicycle() -> void:
 	_install_bike_materials()
-	var station := 17.43
-	var offset := Layout.half_width(station) + 1.39
-	var yaw: float = _street.rotation_for_cross(station) - PI * 0.43
+	var station := 16.0
+	var offset := Layout.half_width(station) + 0.61
+	var yaw: float = _street.rotation_for_cross(station) - PI * 0.50
 	var pos := _site(station, offset)
 	var lean := Basis(Vector3.RIGHT, -0.094)
 	_frame = Transform3D(Basis(Vector3.UP, yaw) * lean, pos + Vector3.UP * 0.008)
@@ -80,6 +80,7 @@ func _bicycle() -> void:
 			_beam(before, vertex, 0.014, "bike_fender")
 			before = vertex
 	_basket(Vector3(0.54, 0.82, 0.0))
+	_street.add_collision(_frame * Vector3(0, 0.46, 0), Vector3(1.72, 0.88, 0.20), yaw)
 
 
 func _install_bike_materials() -> void:
@@ -168,6 +169,8 @@ func _shelter() -> void:
 	for site: Vector3 in [Vector3(-1.38, 2.52, -0.16), Vector3(1.38, 2.52, -0.16)]:
 		_masonry.box(site, Vector3(0.31, 0.063, 0.109), M.LIGHT, Color("efdaaa"))
 		_street.add_lamp(_frame * site, 2.89, 0.71, 0.47)
+	_street.add_collision(_frame * Vector3(0, 0.48, -0.77), Vector3(4.32, 0.78, 0.29), yaw)
+	_street.add_collision(_frame * Vector3(0, 0.61, -0.29), Vector3(3.13, 0.09, 0.47), yaw)
 	var sign := Vector3(0.0, 2.717, 1.019)
 	_masonry.eased_box(sign, Vector3(1.36, 0.255, 0.091), 0.012, M.FASCIA, Color("405d55"))
 	_street.lettering("CIRCULAR", _frame * (sign + Vector3.BACK * 0.052), yaw, 0.00375, Color("f1e6ca"), true)

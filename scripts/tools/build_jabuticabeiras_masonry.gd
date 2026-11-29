@@ -4,7 +4,7 @@ extends RefCounted
 # UV2.x selects the finish and UV2.y carries the occlusion at the joint.
 enum Finish {
 	PLASTER, BRICK, STONE, TILE, WOOD, CERAMIC, METAL, GLASS, LIGHT, CURTAIN_GLASS, SHUTTER, FASCIA,
-	RUBBLE, WORN_LIME, PAINTED_JOINERY, AGED_TILE, SHOP_TILE, SHOP_CONCRETE, PRODUCE,
+	RUBBLE, WORN_LIME, PAINTED_JOINERY, AGED_TILE, SHOP_TILE, SHOP_CONCRETE, PRODUCE, ROOM, PAINTED_SIGN,
 }
 
 const SHADER = preload("res://assets/shaders/jabuticabeiras/masonry.gdshader")
@@ -28,6 +28,10 @@ var _surface: SurfaceTool
 var _frame := Transform3D.IDENTITY
 var _sectors: Dictionary[Vector2i, SurfaceTool] = {}
 var _material := ShaderMaterial.new()
+var _contact_faces := PackedVector3Array()
+var _contact_frame := Transform3D.IDENTITY
+var _capture_front := false
+var _contact_depth := 0.0
 var _solid_boxes: Array[AABB] = []
 
 
@@ -38,6 +42,8 @@ func _init() -> void:
 	_material.set_shader_parameter("street_sky", CLOUDS)
 	_material.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
 	_material.set_shader_parameter("shop_finishes", SHOP_FINISHES)
+	_material.set_shader_parameter("rooms", preload("res://assets/textures/jabuticabeiras/comodos-da-serra.png"))
+	_material.set_shader_parameter("signs", preload("res://assets/textures/jabuticabeiras/letreiros-pintados.png"))
 	_material.set_shader_parameter("opposite_frontage", FRONTAGE_REFLECTION)
 	_material.set_shader_parameter("construction_surfaces", CONSTRUCTION)
 	var construction_normal := CONSTRUCTION.get_image()
@@ -72,6 +78,39 @@ func begin(frame: Transform3D) -> void:
 		surface.set_material(_material)
 		_sectors[key] = surface
 	_surface = _sectors[key]
+
+
+# Only the reachable frontage is needed for precise car contacts. The deeper
+# body of the lot has a box, including its side walls and rear boundary.
+func start_front_collision(back: float) -> void:
+	_contact_frame = _frame
+	_contact_depth = back
+	_capture_front = true
+	_contact_faces.clear()
+
+
+func finish_front_collision(parent: StaticBody3D) -> void:
+	_capture_front = false
+	if _contact_faces.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(_contact_faces)
+	var instance := CollisionShape3D.new()
+	instance.shape = shape
+	instance.transform = _contact_frame
+	parent.add_child(instance)
+	_contact_faces.clear()
+
+
+func picture(center: Vector3, size: Vector2, finish: Finish, cell: int) -> void:
+	var half := size * 0.5
+	for uv: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0), Vector2(1, 0)]:
+		var offset := Vector3((2.0 * uv.x - 1.0) * half.x, (1.0 - 2.0 * uv.y) * half.y, 0.0)
+		_surface.set_uv(uv)
+		_surface.set_uv2(Vector2(finish, 1.0))
+		_surface.set_color(Color(1, 1, 1, cell / 3.0))
+		_surface.set_normal(_frame.basis.z)
+		_surface.add_vertex(_frame * (center + offset))
 
 
 func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion := 1.0) -> void:
@@ -135,6 +174,8 @@ func _face(points: Array[Vector3], along: Vector3, rise: Vector3, finish: Finish
 	var normal := along.cross(rise).normalized()
 	if normal.is_zero_approx():
 		return
+	if _capture_front and _frame == _contact_frame and bounds.position.y < 2.1 and bounds.end.z >= _contact_depth:
+		_contact_faces.append_array(PackedVector3Array(points))
 	var up := normal.cross(along)
 	var repeats: float = REPEATS[finish]
 	for point: Vector3 in points:

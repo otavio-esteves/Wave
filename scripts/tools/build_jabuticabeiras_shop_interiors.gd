@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
-const ParkedCar = preload("res://scripts/tools/street/parked_car_mesh.gd")
 const M = Masonry.Finish
 const IVORY := Color("e1d7bd")
 const STEEL := Color("576162")
@@ -83,10 +82,9 @@ func workshop(frame: Transform3D, bay: Rect2, steel: Color) -> void:
 		_mass.box(Vector3(x, 0.102, -2.36), Vector3(0.053, 0.012, 2.34), M.METAL, Color("b99853"), 0.87)
 	_compressor(Vector3(bay.position.x + 0.61, 0.14, -2.38), frame)
 	_shelving(Vector3(bay.end.x - 0.68, 0.14, -3.94))
-	_street.meshes["service_car"] = ParkedCar.build_traffic(Color("aeaa9c"), 1, true)
-	var car := frame * Vector3(center + 0.07, 0.54, -2.37)
-	_street.add_instance("service_car", "service_car", car, Vector3(1.0, 1.0, 0.90),
-		frame.basis.get_euler().y + PI, false)
+	var car_frame := frame * Transform3D(Basis(Vector3.UP, PI), Vector3(center, 0.54, -1.85))
+	_street.add_transformed_instance("service_car", "service_car", car_frame)
+	_street.add_parked_collision(car_frame, _street.meshes["service_car"].get_aabb())
 	var door := Vector3(bay.position.x + 1.04, 1.32, -4.41)
 	_mass.eased_box(door, Vector3(1.16, 2.37, 0.114), 0.027, M.METAL, steel.darkened(0.28))
 	_mass.eased_box(door + Vector3.BACK * 0.068, Vector3(0.99, 2.26, 0.048), 0.013, M.FASCIA, Color("576a60"))

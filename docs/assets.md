@@ -2,7 +2,7 @@
 
 ## Rua
 
-A geometria da pista, dos edifícios, das calçadas e da vegetação é criada pelos geradores do projeto em `scripts/tools/build_jabuticabeiras*.gd`. O arquivo de proveniência reúne as texturas originais geradas por imagem, os nomes dos arquivos e os prompts usados para o céu, os revestimentos, os interiores das lojas e as plantas. O letreiro da Padaria Ipê usa DejaVu Serif Bold, distribuída com seu aviso de licença. [Texturas da rua](../assets/textures/jabuticabeiras/provenance.json) · [Licença da fonte](../assets/fonts/jabuticabeiras/DejaVu-LICENSE.txt)
+A geometria da pista, dos edifícios, das calçadas e da vegetação é criada pelos geradores do projeto em `scripts/tools/build_jabuticabeiras*.gd`. O arquivo de proveniência reúne as texturas originais geradas por imagem, os nomes dos arquivos e os prompts usados para o céu, os revestimentos, os interiores das lojas e as plantas. Os letreiros da padaria, da oficina, da loja de ferragens e do armazém compartilham um atlas de pintura. As janelas usam outro atlas, com quatro cômodos vistos da rua. [Texturas da rua](../assets/textures/jabuticabeiras/provenance.json)
 
 ## Gol 1000
 

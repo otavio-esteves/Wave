@@ -12,6 +12,8 @@ uniform sampler2D shop_finishes : source_color, filter_linear_mipmap_anisotropic
 uniform sampler2D opposite_frontage : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D construction_surfaces : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D construction_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D rooms : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 atlas_tile;
 uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
 uniform bool material_detail = true;
@@ -152,7 +154,12 @@ void fragment() {
 		vec3 color = textureGrad(construction_surfaces, address, dx, dy).rgb;
 		float luminance = dot(color, vec3(0.28, 0.60, 0.12));
 		float mineral = surface < 0.5 || surface > 2.5 ? 0.74 : 0.30;
-		base = mix(vec3(luminance), color, mineral) * mix(base, vec3(1.0), 0.31);
+		if (surface > 0.5 && surface < 1.5) {
+			// Limewash retains the wall pigment, even where the aggregate is pale.
+			base *= mix(vec3(0.47), vec3(1.08), smoothstep(0.12, 0.92, luminance));
+		} else {
+			base = mix(vec3(luminance), color, mineral) * mix(base, vec3(1.0), 0.25);
+		}
 		float damp = (1.0 - smoothstep(0.04, 0.91, COLOR.a * 8.0 - 0.40)) * (1.0 - luminance);
 		base *= 1.0 - 0.18 * damp;
 		if (has_weathering && surface < 1.5) {
@@ -194,12 +201,42 @@ void fragment() {
 		base = mix(base, base * vec3(0.45, 0.42, 0.35), oil * 0.60);
 		ROUGHNESS = 0.77 - oil * 0.34 + joint * 0.14;
 		SPECULAR = 0.28 + oil * 0.13;
-	} else {
+	} else if (kind < 18.5) {
 		float rind = has_weathering ? texture(weathering, (UV + site.xz) * 0.43).r : 0.3;
 		base *= 0.91 + 0.13 * rind;
 		EMISSION = base * vec3(0.064, 0.039, 0.016);
 		ROUGHNESS = 0.54 + rind * 0.19;
 		SPECULAR = 0.36;
+	} else if (kind < 19.5) {
+		float cell = round(COLOR.a * 3.0);
+		vec2 quadrant = vec2(mod(cell, 2.0), floor(cell * 0.5));
+		float incidence = max(dot(VIEW, NORMAL), 0.05);
+		// Perspective from the pane to a larger back wall. At oblique angles
+		// the nearest reveal clips the view and the street takes over in glass.
+		vec2 ray = vec2(-dot(VIEW, TANGENT), -dot(VIEW, BINORMAL)) / incidence;
+		vec2 rear = (UV - 0.5) * vec2(0.65, 0.68) + 0.5;
+		if (material_detail) {
+			rear += ray * vec2(0.20, 0.26);
+		}
+		vec2 overhang = max(max(-rear, rear - 1.0), vec2(0.0));
+		float reveal = smoothstep(0.0, 0.18, max(overhang.x, overhang.y));
+		vec3 room = texture(rooms, (quadrant + clamp(rear, 0.008, 0.992)) * 0.5).rgb;
+		room = mix(room, vec3(0.115, 0.09, 0.071), reveal);
+		float fresnel = 0.065 + 0.59 * pow(1.0 - incidence, 2.6);
+		vec3 outward = mat3(INV_VIEW_MATRIX) * NORMAL;
+		vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+		vec3 sky = material_detail ? street_cloud_color(street_sky, reflected, 2.6) : vec3(0.38, 0.46, 0.56);
+		EMISSION = mix(room * 0.52, window_reflection(reflected, outward, sky), fresnel);
+		base = vec3(0.035, 0.042, 0.044);
+		ROUGHNESS = 0.18;
+		SPECULAR = 0.43;
+	} else {
+		float row = round(COLOR.a * 3.0);
+		vec2 uv = clamp(UV, vec2(0.004), vec2(0.996));
+		base = texture(signs, vec2(uv.x, (row + uv.y) * 0.25)).rgb;
+		EMISSION = base * 0.09;
+		ROUGHNESS = 0.59;
+		SPECULAR = 0.32;
 	}
 	if (has_street_light && (kind < 7.5 || kind > 8.5)) {
 		vec3 outward = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
@@ -220,8 +257,8 @@ void fragment() {
 			float face = smoothstep(0.03, 0.60, dot(outward, sun_direction));
 			base *= mix(vec3(1.0), vec3(0.50, 0.61, 0.80), (1.0 - field.a) * face);
 		}
-		EMISSION += base * (vec3(0.12, 0.21, 0.35) * sky * 0.29
-			+ vec3(0.30, 0.18, 0.09) * field.b
+		EMISSION += base * (vec3(0.18, 0.25, 0.33) * sky * 0.62
+			+ vec3(0.36, 0.25, 0.15) * field.b
 			+ vec3(0.93, 0.48, 0.22) * field.g * 0.19);
 	}
 	ALBEDO = base * mix(0.72, 1.0, occlusion);

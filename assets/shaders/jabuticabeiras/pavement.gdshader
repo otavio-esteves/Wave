@@ -195,13 +195,20 @@ void fragment() {
 		float abrasion = mix(0.92, chips, 1.0 - smoothstep(0.06, 0.26, station_aa)) * (1.0 - road.b * 0.75);
 		float paint = abrasion * (0.79 + 0.18 * wear) * (1.0 - 0.32 * standing_water);
 		base = mix(base, vec3(0.83, 0.59, 0.13), paint * dash * (1.0 - crossing));
-		base = mix(base, vec3(0.81, 0.79, 0.72), paint * crossing);
-		ROUGHNESS = mix(ROUGHNESS, 0.69, max(dash, crossing) * paint);
+		// Four worn corner marks in the parking bay at the lower square.
+		vec2 bay = abs(vec2(across - 4.86, station - 5.4));
+		float side = line(bay.x - 1.08, 0.036, across_aa) * smoothstep(1.86, 1.92, bay.y)
+			* (1.0 - smoothstep(2.47, 2.53, bay.y));
+		float end = line(bay.y - 2.48, 0.036, station_aa) * smoothstep(0.57, 0.64, bay.x)
+			* (1.0 - smoothstep(1.08, 1.13, bay.x));
+		float white_paint = max(crossing, max(side, end) * 0.76);
+		base = mix(base, vec3(0.81, 0.79, 0.72), paint * white_paint);
+		ROUGHNESS = mix(ROUGHNESS, 0.69, max(dash, white_paint) * paint);
 	} else if (surface_kind == 1) {
 		float stagger = station + sign(across) * 0.69;
 		float cut = line(mod(stagger + wear * 0.041, 1.72) - 0.86, 0.012, station_aa);
 		float seam = line(mod(from_curb - 0.28 + 0.47, 0.94) - 0.47, 0.008, curb_aa);
-		float slab = fract(sin(floor(stagger / 1.72) * 13.49 + floor(from_curb / 0.94) * 31.1) * 31.37);
+		float slab = fract(sin(floor(stagger / 1.72 + 0.5) * 13.49 + floor((from_curb - 0.28) / 0.94) * 31.1) * 31.37);
 		float repair = smoothstep(0.54, 0.76, slab) * (0.25 + 0.75 * wear);
 		float dust = smoothstep(0.87, 1.91, from_curb) * wear;
 		float curb_splash = (1.0 - smoothstep(0.23, 0.53, from_curb)) * wear;

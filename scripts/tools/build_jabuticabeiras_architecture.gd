@@ -172,3 +172,156 @@ func rubble_wall(center: Vector3, width: float, height: float, depth: float, see
 			x = next
 	_mesh.eased_box(center + Vector3(0, height * 0.5 + 0.018, 0.02),
 		Vector3(width + 0.12, 0.13, depth + 0.20), 0.029, M.STONE, STONE)
+
+
+# The paired timber leaves have a glazed transom and recessed raised panels.
+func carriage_doors(opening: Rect2, trim: Color) -> void:
+	var center := opening.get_center()
+	var span := opening.size.x
+	var height := opening.size.y
+	var timber := Color("b08155").lerp(trim, 0.26)
+	var split := opening.end.y - 0.39
+	var leaf_height := split - opening.position.y
+	_mesh.box(Vector3(center.x, center.y, -0.19), Vector3(span, height, 0.09), M.WOOD, timber.darkened(0.26))
+	_mesh.box(Vector3(center.x, split + 0.19, -0.131), Vector3(span - 0.17, 0.32, 0.028), M.GLASS, Color("97afa7"))
+	for column in 4:
+		var x := opening.position.x + (column + 0.5) * span / 4.0
+		for row in 2:
+			var y := opening.position.y + leaf_height * (0.25 + row * 0.5)
+			_mesh.eased_box(Vector3(x, y, -0.118), Vector3(span * 0.25 - 0.085, leaf_height * 0.5 - 0.10, 0.048),
+				0.019, M.WOOD, timber.lightened(0.06))
+			_mesh.eased_box(Vector3(x, y, -0.098), Vector3(span * 0.25 - 0.18, leaf_height * 0.5 - 0.20, 0.048),
+				0.023, M.PAINTED_JOINERY, timber)
+	for bar in 5:
+		var x := opening.position.x + 0.045 + bar * (span - 0.09) / 4.0
+		_mesh.box(Vector3(x, split + 0.18, -0.095), Vector3(0.055, 0.37, 0.085), M.WOOD, timber)
+	for y: float in [opening.position.y + 0.09, split, opening.end.y - 0.035]:
+		_mesh.box(Vector3(center.x, y, -0.084), Vector3(span, 0.094, 0.105), M.WOOD, timber)
+	for side: float in [-1.0, 1.0]:
+		_mesh.box(Vector3(center.x + side * 0.11, center.y - 0.10, -0.039), Vector3(0.038, 0.23, 0.083), M.METAL, Color("c5a674"))
+
+
+func fabric_awning(window: Rect2, trim: Color) -> void:
+	var span := window.size.x + 0.30
+	var center := window.get_center().x
+	var top := window.end.y + 0.16
+	var colors := [trim.lerp(Color("58847e"), 0.42), Color("eadabe")]
+	for stripe in 9:
+		var x := center + span * (stripe / 9.0 - 0.5)
+		var cloth: Color = colors[stripe % 2]
+		var left := Vector3(x, top, 0.045)
+		var across := Vector3.RIGHT * span / 9.0
+		for fold in 4:
+			var t := (fold + 1) / 4.0
+			var lip := Vector3(x, top - 0.37 * t * t, 0.045 + 0.66 * t)
+			_mesh.quad(lip, lip + across, left + across, left, M.PLASTER, cloth)
+			left = lip
+		_mesh.quad(left + Vector3.DOWN * 0.112, left + across + Vector3.DOWN * 0.112, left + across, left, M.PLASTER, cloth)
+		_mesh.triangle(left + Vector3.DOWN * 0.111, left + across * 0.5 + Vector3.DOWN * 0.17,
+			left + across + Vector3.DOWN * 0.111, M.PLASTER, cloth)
+	for side: float in [-1.0, 1.0]:
+		var x := center + span * 0.47 * side
+		_mesh.box(Vector3(x, top - 0.407, 0.35), Vector3(0.028, 0.029, 0.68), M.METAL, trim)
+
+
+# A curved balcony slab wraps back to the wall on each side. Alternating
+# apartment blocks use terracotta breeze blocks or continuous rendered rails.
+func apartment_loggias(width: float, height: float, floor_y: float, wall: Color, trim: Color, pattern: int) -> void:
+	var cream := Color("e3d4b5")
+	var accent := trim.lerp(Color("4c8c8c"), 0.51)
+	var half := width * 0.43
+	for level: float in [floor_y, height - 2.43]:
+		var path: Array[Vector3] = []
+		for side: float in [-1.0, 1.0]:
+			for corner in 6:
+				var angle := (corner if side < 0 else 5 - corner) * PI / 10.0
+				path.append(Vector3(side * (half - 0.57 + cos(angle) * 0.57), level, 0.12 + sin(angle) * 1.13))
+		for i in path.size() - 1:
+			var a := path[i]
+			var b := path[i + 1]
+			_mesh.quad(a, b, Vector3(b.x, level, 0), Vector3(a.x, level, 0), M.SHOP_TILE, cream)
+			_mesh.quad(a - Vector3.UP * 0.19, b - Vector3.UP * 0.19, b, a, M.STONE, cream)
+			_mesh.quad(Vector3(a.x, level - 0.19, 0), Vector3(b.x, level - 0.19, 0),
+				b - Vector3.UP * 0.19, a - Vector3.UP * 0.19, M.PLASTER, wall)
+			var solid := pattern % 2 == 0 or i != 5
+			if solid:
+				_mesh.quad(a, b, b + Vector3.UP * 0.81, a + Vector3.UP * 0.81, M.SHOP_TILE, accent)
+			var inset := Vector3.FORWARD * 0.095
+			var top := Vector3.UP * 0.85
+			_mesh.quad(a + top, b + top, b + top + inset, a + top + inset, M.STONE, cream)
+			_mesh.quad(a + top * 0.93, b + top * 0.93, b + top, a + top, M.STONE, cream)
+		if pattern % 2 == 1:
+			_breeze_blocks(Vector3(0, level, 1.25), (half - 0.57) * 2.0)
+	# Set the stair headhouse back to give the roof terrace a second silhouette.
+	var tower := Vector3(-width * 0.18, height + 0.81, -1.83)
+	_mesh.box(tower, Vector3(width * 0.45, 1.66, 2.64), M.WORN_LIME, wall)
+	_mesh.box(tower + Vector3.UP * 0.88, Vector3(width * 0.49, 0.14, 2.87), M.STONE, cream)
+	_mesh.box(tower + Vector3.BACK * 1.33, Vector3(width * 0.33, 0.62, 0.055), M.GLASS, Color("698686"))
+	for bar in 5:
+		_mesh.box(tower + Vector3((bar - 2) * width * 0.073, 0, 1.38), Vector3(0.07, 0.67, 0.11), M.PAINTED_JOINERY, accent)
+
+
+func _breeze_blocks(base: Vector3, span: float) -> void:
+	var columns := maxi(1, roundi(span / 0.39))
+	var cell := Vector2(span / columns, 0.4)
+	for row in 2:
+		for col in columns:
+			var center := base + Vector3((col + 0.5) * cell.x - span * 0.5, (row + 0.5) * cell.y, 0)
+			var clay := Color("c9895f").darkened(0.027 * ((row + 7 * col) % 4))
+			for edge in 8:
+				var a := Vector2.from_angle(edge * PI / 4.0)
+				var b := Vector2.from_angle((edge + 1) * PI / 4.0)
+				var outer_a := cell * a * 0.5 / maxf(absf(a.x), absf(a.y))
+				var outer_b := cell * b * 0.5 / maxf(absf(b.x), absf(b.y))
+				var inner_a := center + Vector3(a.x * cell.x * 0.39, a.y * cell.y * 0.39, 0)
+				var inner_b := center + Vector3(b.x * cell.x * 0.39, b.y * cell.y * 0.39, 0)
+				_mesh.quad(inner_a, center + Vector3(outer_a.x, outer_a.y, 0),
+					center + Vector3(outer_b.x, outer_b.y, 0), inner_b, M.PLASTER, clay)
+				_mesh.quad(inner_b, inner_b + Vector3.FORWARD * 0.10, inner_a + Vector3.FORWARD * 0.10,
+					inner_a, M.PLASTER, clay.darkened(0.19))
+
+
+func tile_eaves(half: float, front: float, y: float, tile: Color) -> void:
+	var tiles := ceili(2.0 * half / 0.235)
+	var pitch := 2.0 * half / tiles
+	for i in tiles:
+		var center := Vector3(-half + pitch * (i + 0.5), y + 0.029, front + 0.114)
+		var clay := tile.lightened(0.08 + 0.026 * ((i * 7) % 5))
+		for segment in 5:
+			var a := Vector2.from_angle(segment * PI / 5.0)
+			var b := Vector2.from_angle((segment + 1) * PI / 5.0)
+			var outer_a := center + Vector3(a.x * pitch * 0.5, a.y * 0.084, 0)
+			var outer_b := center + Vector3(b.x * pitch * 0.5, b.y * 0.084, 0)
+			var inner_a := center + (outer_a - center) * 0.76
+			var inner_b := center + (outer_b - center) * 0.76
+			_mesh.quad(inner_a, outer_a, outer_b, inner_b, M.PLASTER, clay)
+			var lap := Vector3(0, 0.08, -0.34)
+			_mesh.quad(outer_b, outer_a, outer_a + lap, outer_b + lap, M.PLASTER, clay)
+
+
+func oriel(opening: Rect2, trim: Color, room: int) -> void:
+	var center := opening.get_center()
+	var half := opening.size.x * 0.5
+	var bottom := opening.position.y
+	var top := opening.end.y
+	var ends := [Vector3(center.x - half - 0.08, bottom, 0.016),
+		Vector3(center.x - half * 0.69, bottom, 0.57), Vector3(center.x + half * 0.69, bottom, 0.57),
+		Vector3(center.x + half + 0.08, bottom, 0.016)]
+	var sash := trim.lerp(Color("a8845d"), 0.47)
+	for i in 3:
+		var a: Vector3 = ends[i]
+		var b: Vector3 = ends[i + 1]
+		var head := Vector3.UP * opening.size.y
+		_mesh.quad(a, b, b + head, a + head, M.GLASS, Color("809494"))
+		_mesh.quad(a - Vector3.UP * 0.31, b - Vector3.UP * 0.31, b, a, M.PAINTED_JOINERY, sash)
+		_mesh.quad(a + head, b + head, b + head + Vector3.UP * 0.11, a + head + Vector3.UP * 0.11, M.WOOD, sash)
+		var peak := Vector3(center.x, top + 0.50, 0.007)
+		_mesh.triangle(a + head + Vector3.UP * 0.11, b + head + Vector3.UP * 0.11, peak, M.METAL, trim)
+		_mesh.triangle(b - Vector3.UP * 0.31, a - Vector3.UP * 0.31,
+			Vector3(center.x, bottom - 0.47, 0.007), M.WOOD, sash)
+	for joint: Vector3 in ends:
+		_mesh.box(joint + Vector3.UP * opening.size.y * 0.5, Vector3(0.066, opening.size.y + 0.12, 0.082), M.WOOD, sash)
+	_mesh.picture(Vector3(center.x, center.y, 0.574), Vector2(half * 1.38 - 0.06, opening.size.y - 0.05), M.ROOM, room)
+	for y: float in [bottom - 0.02, top - 0.27, top]:
+		_mesh.eased_box(Vector3(center.x, y, 0.587), Vector3(half * 1.38 + 0.09, 0.072, 0.13), 0.014, M.WOOD, sash)
+	_mesh.box(Vector3(center.x, center.y, 0.59), Vector3(0.054, opening.size.y, 0.058), M.WOOD, sash)
