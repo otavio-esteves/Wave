@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/jabuticabeiras/leaves.gdshader" id="1_vxv7x"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/ipe-amarelo.png" id="2_kewio"]
+[ext_resource type="Texture2D" path="res://assets/models/trees/textures/ipe-amarelo-floracao.png" id="3_4bfye"]
+
+[resource]
+resource_name = "Copa de ipê amarelo"
+render_priority = 0
+shader = ExtResource("1_vxv7x")
+shader_parameter/street_light_bounds = null
+shader_parameter/street_light_grid = null
+shader_parameter/has_street_light = null
+shader_parameter/use_bent_bake = null
+shader_parameter/leaf_spray = ExtResource("3_4bfye")
+shader_parameter/branch_spray = ExtResource("2_kewio")
+shader_parameter/antialias_leaves = null
+shader_parameter/flowers = true
+shader_parameter/botanical_detail = true
+shader_parameter/distant_grove = null
+shader_parameter/flower_tint = null
+shader_parameter/sun_direction = Vector3(0.4609922, 0.791704, 0.40086278)
+shader_parameter/sway = null

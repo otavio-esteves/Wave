@@ -2,9 +2,12 @@ extends RefCounted
 
 # Original, deterministic volumetric foliage. Unit height; instanced offline.
 # Textured branch-tip clusters are folded and fixed in 3D, never camera-facing.
+const GOLDEN_ANGLE := 2.39996323
+
 var random := RandomNumberGenerator.new()
 var bark: SurfaceTool
 var leaves: SurfaceTool
+var _stem_rings: Array[Vector2i] = []
 
 func build(variant: int) -> Dictionary:
 	random.seed = 8719 + variant * 173
@@ -121,7 +124,7 @@ func _face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color
 		surface.set_normal(normal)
 		surface.add_vertex(point)
 
-func _cluster(center: Vector3, orientation: Basis, size: float, tint: Color, normal: Vector3, folded := true) -> void:
+func _cluster(center: Vector3, orientation: Basis, size: float, tint: Color, normal: Vector3, folded := true, uv_rect := Rect2(0, 0, 1, 1)) -> void:
 	# Two angled halves give each branch-tip patch physical depth and parallax.
 	var strips := 2 if folded else 1
 	for strip in strips:
@@ -137,5 +140,101 @@ func _cluster(center: Vector3, orientation: Basis, size: float, tint: Color, nor
 			for index in 3:
 				leaves.set_normal(normal)
 				leaves.set_color(tint.srgb_to_linear())
-				leaves.set_uv(triangle[index + 3])
+				var uv: Vector2 = triangle[index + 3]
+				leaves.set_uv(uv_rect.position + uv * uv_rect.size)
 				leaves.add_vertex(triangle[index])
+
+
+func _begin_bark() -> void:
+	bark = SurfaceTool.new()
+	bark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_stem_rings.clear()
+
+
+func _finish_bark(placement_scale: float) -> ArrayMesh:
+	bark.index()
+	var arrays := bark.commit_to_arrays()
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var lods := {}
+	var previous_error := 0.0
+	var previous_count := indices.size()
+	for keep_trunk: bool in [true, false]:
+		var simplified := PackedInt32Array()
+		var error := 0.0
+		var offset := 0
+		for stem: Vector2i in _stem_rings:
+			var sides := stem.x
+			var first_column := 0
+			var split := 1 if keep_trunk and offset == 0 else 2
+			while first_column < sides:
+				# A four-sided branch still needs at least three sides.
+				var step := 1 if sides == 4 and first_column >= 2 else split
+				var last_column := mini(first_column + step, sides) - 1
+				for row in stem.y:
+					var start := offset + (row * sides + first_column) * 6
+					var end := offset + (row * sides + last_column) * 6
+					var a := indices[start]
+					var b := indices[start + 1]
+					var c := indices[end + 2]
+					var d := indices[end + 5]
+					simplified.append_array(PackedInt32Array([a, b, c, a, c, d]))
+					if start != end:
+						var lower := positions[indices[start + 5]]
+						var upper := positions[indices[start + 2]]
+						error = maxf(error, lower.distance_to(Geometry3D.get_closest_point_to_segment(lower, positions[a], positions[d])))
+						error = maxf(error, upper.distance_to(Geometry3D.get_closest_point_to_segment(upper, positions[b], positions[c])))
+				first_column = last_column + 1
+			offset += sides * stem.y * 6
+		if simplified.size() < previous_count:
+			previous_error = maxf(error * placement_scale, previous_error + 0.0001)
+			previous_count = simplified.size()
+			lods[previous_error] = simplified
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	return mesh
+
+
+func _stem(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, flare := 0.0) -> void:
+	_stem_rings.append(Vector2i(sides, path.size() - 1))
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var colors := PackedColorArray()
+	var azimuth := (path[1] - path[0]).normalized()
+	var across := azimuth.cross(Vector3.FORWARD)
+	if across.length_squared() < 0.1:
+		across = azimuth.cross(Vector3.RIGHT)
+	across = across.normalized()
+	var distance := 0.0
+	var repeats := maxf(1.0, roundf(radii[0] * TAU * 11.0))
+	for row in path.size():
+		var prior := maxi(row - 1, 0)
+		var next := mini(row + 1, path.size() - 1)
+		var axis := (path[next] - path[prior]).normalized()
+		across = (across - axis * across.dot(axis)).normalized()
+		var perpendicular := axis.cross(across).normalized()
+		distance += path[row].distance_to(path[prior])
+		for column in sides + 1:
+			var angle := TAU * (column % sides) / sides
+			var radial := across * cos(angle) + perpendicular * sin(angle)
+			var root_spread := flare * (1.0 - smoothstep(-0.025, 0.22, path[row].y))
+			var lobe := 1.0 + (0.048 + root_spread) * sin(angle * 4.0 + path[row].y * 7.1)
+			lobe += 0.034 * cos(angle * 7.0 - path[row].y * 9.7)
+			var mineral := 0.935 + 0.065 * cos(angle * 2.0 + path[row].y * 7.8)
+			var darkness := lerpf(0.46, 1.0, smoothstep(-0.029, 0.19, path[row].y)) * mineral
+			vertices.append(path[row] + radial * radii[row] * lobe)
+			var slope := (radii[next] - radii[prior]) / path[next].distance_to(path[prior])
+			normals.append((radial - axis * clampf(slope, -0.63, 0.63)).normalized())
+			uv.append(Vector2(float(column) / sides * repeats + path[0].x * 9.0, distance * 11.0 + path[0].y * 11.0))
+			colors.append(Color(darkness, darkness, darkness * lerpf(0.93, 1.0, darkness)))
+	var width := sides + 1
+	for row in path.size() - 1:
+		for column in sides:
+			var a := row * width + column
+			var b := (row + 1) * width + column
+			for index in [a, b, b + 1, a, b + 1, a + 1]:
+				bark.set_normal(normals[index])
+				bark.set_uv(uv[index])
+				bark.set_color(colors[index])
+				bark.add_vertex(vertices[index])

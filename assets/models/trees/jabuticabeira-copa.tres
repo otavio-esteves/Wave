@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/jabuticabeiras/leaves.gdshader" id="1_7kulx"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/jabuticaba-spray.png" id="2_i81h4"]
+[ext_resource type="Texture2D" path="res://assets/models/trees/textures/jabuticabeira-folhagem.png" id="3_10hq0"]
+
+[resource]
+resource_name = "Copa de jabuticabeira"
+render_priority = 0
+shader = ExtResource("1_7kulx")
+shader_parameter/street_light_bounds = null
+shader_parameter/street_light_grid = null
+shader_parameter/has_street_light = null
+shader_parameter/use_bent_bake = null
+shader_parameter/leaf_spray = ExtResource("3_10hq0")
+shader_parameter/branch_spray = ExtResource("2_i81h4")
+shader_parameter/antialias_leaves = null
+shader_parameter/flowers = false
+shader_parameter/botanical_detail = true
+shader_parameter/distant_grove = null
+shader_parameter/flower_tint = null
+shader_parameter/sun_direction = Vector3(0.4609922, 0.791704, 0.40086278)
+shader_parameter/sway = null
