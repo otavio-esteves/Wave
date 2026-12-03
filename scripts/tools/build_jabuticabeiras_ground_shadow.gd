@@ -4,8 +4,8 @@ const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const Ground = preload("res://scripts/tools/build_jabuticabeiras_ground.gd")
 const BakedMultiMesh = preload("res://scripts/city/baked_multimesh.gd")
 const SurfaceBake = preload("res://scripts/tools/build_jabuticabeiras_shadows.gd")
-const BOUNDS := Rect2(-20, -171, 46, 184)
-const SIZE := Vector2i(46, 184) * SurfaceBake.PIXELS_PER_METER
+const BOUNDS := Rect2(-15, -197, 107, 210)
+const SIZE := Vector2i(BOUNDS.size) * SurfaceBake.PIXELS_PER_METER
 const SUN_DEPTH := 45.0
 
 var _projection := PackedByteArray()
@@ -38,7 +38,12 @@ func _masonry_occlusion(rays: PackedVector3Array) -> PackedByteArray:
 		sunbeam.append(ray * SUN_DEPTH)
 	for row in SIZE.y:
 		var z := BOUNDS.position.y + (row + 0.5) * increments.y
-		for column in SIZE.x:
+		# The widest lateral reach of the 12.9 m strip at this road's maximum
+		# heading is 24.2 m along a world-space row.
+		var middle := Layout.center(-z).x - BOUNDS.position.x
+		var first := maxi(0, floori((middle - 25.0) / increments.x))
+		var end := mini(SIZE.x, ceili((middle + 25.0) / increments.x))
+		for column in range(first, end):
 			var x := BOUNDS.position.x + (column + 0.5) * increments.x
 			var coordinates := Layout.coordinates(Vector2(x, z))
 			# The verge behind the facades falls outside the asphalt shadow.
@@ -62,10 +67,10 @@ func _vegetation_impressions(map: Node3D) -> void:
 		if not node is MultiMeshInstance3D:
 			continue
 		var label := str(node.name)
-		if label.begins_with("bark_") or label.begins_with("ipe_boughs_"):
-			var wood := node.multimesh as BakedMultiMesh
-			for tree in wood.instance_transforms:
-				_trunk_impression(node.transform * tree)
+		if label.begins_with("bark_") or label.begins_with("ipe_boughs_") or label.begins_with("bananeira_"):
+			var solid := node.multimesh as BakedMultiMesh
+			for plant in solid.instance_transforms:
+				_solid_impression(solid.mesh, node.transform * plant)
 			continue
 		if not label.begins_with("crown_") and not label.begins_with("ipe_crown_"):
 			continue
@@ -73,6 +78,9 @@ func _vegetation_impressions(map: Node3D) -> void:
 		var foliage := finish.get_shader_parameter("leaf_spray") as Texture2D
 		if not masks.has(foliage):
 			masks[foliage] = _alpha_image(foliage)
+		var branch := finish.get_shader_parameter("branch_spray") as Texture2D
+		if branch != null and not masks.has(branch):
+			masks[branch] = _alpha_image(branch)
 		var instancing := node.multimesh as BakedMultiMesh
 		var canopy := instancing.mesh.surface_get_arrays(0)
 		var tri: PackedInt32Array = canopy[Mesh.ARRAY_INDEX]
@@ -89,29 +97,23 @@ func _vegetation_impressions(map: Node3D) -> void:
 				var a := tri[index]
 				var b := tri[index + 1]
 				var c := tri[index + 2]
-				_triangle(coordinates[a], coordinates[b], coordinates[c], uv[a], uv[b], uv[c], masks[foliage], opacity)
+				var origin := Vector2(2.0, 0.0) if branch != null and uv[a].x > 1.5 else Vector2.ZERO
+				var mask: Image = masks[branch] if origin.x > 0.0 else masks[foliage]
+				_triangle(coordinates[a], coordinates[b], coordinates[c], uv[a] - origin, uv[b] - origin, uv[c] - origin, mask, opacity)
 
-func _trunk_impression(tree: Transform3D) -> void:
-	var scale := tree.basis.get_scale().abs()
-	var base := _project(tree.origin + Vector3.UP * 0.045)
-	var upper := _project(tree * Vector3(0.015, 0.56, 0.0))
-	var segment := upper - base
-	var span := segment.length_squared()
-	if span < 0.1:
-		return
-	var root_radius := scale.x * 0.030 * SurfaceBake.PIXELS_PER_METER
-	var margin := Vector2.ONE * (root_radius + 1.0)
-	var first := Vector2i((base.min(upper) - margin).floor()).clamp(Vector2i.ZERO, SIZE)
-	var last := Vector2i((base.max(upper) + margin).ceil()).clamp(Vector2i.ZERO, SIZE)
-	for y in range(first.y, last.y):
-		for x in range(first.x, last.x):
-			var point := Vector2(x + 0.5, y + 0.5) - base
-			var fraction := clampf(point.dot(segment) / span, 0.0, 1.0)
-			var distance := (point - segment * fraction).length()
-			var radius := root_radius * lerpf(1.0, 0.37, fraction)
-			var coverage := 1.0 - smoothstep(radius * 0.60, radius + 0.74, distance)
-			var index := y * SIZE.x + x
-			_projection[index] = maxi(_projection[index], roundi(coverage * 239.0))
+func _solid_impression(mesh: ArrayMesh, tree: Transform3D) -> void:
+	# Trace the actual silhouette of solid foliage, forks and stems.
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var projected := PackedVector2Array()
+		projected.resize(vertices.size())
+		for i in vertices.size():
+			projected[i] = _project(tree * vertices[i])
+		for i in range(0, indices.size(), 3):
+			_triangle(projected[indices[i]], projected[indices[i + 1]], projected[indices[i + 2]],
+				Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, null, 1.0)
 
 
 func _alpha_image(texture: Texture2D) -> Image:
@@ -143,7 +145,7 @@ func _triangle(a: Vector2, b: Vector2, c: Vector2, ua: Vector2, ub: Vector2, uc:
 		return
 	var first := Vector2i(a.min(b).min(c).floor()).clamp(Vector2i.ZERO, SIZE)
 	var last := Vector2i(a.max(b).max(c).ceil()).clamp(Vector2i.ZERO, SIZE)
-	var pixel_extent := Vector2(texture.get_size() - Vector2i.ONE)
+	var pixel_extent := Vector2(texture.get_size() - Vector2i.ONE) if texture != null else Vector2.ZERO
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
 			var delta := Vector2(x + 0.5, y + 0.5) - a
@@ -151,11 +153,14 @@ func _triangle(a: Vector2, b: Vector2, c: Vector2, ua: Vector2, ub: Vector2, uc:
 			var weight_c := ab.cross(delta) / area
 			if weight_b < 0.0 or weight_c < 0.0 or weight_b + weight_c > 1.0:
 				continue
+			var index := y * SIZE.x + x
+			if texture == null:
+				_projection[index] = 248
+				continue
 			var texel := ua + (ub - ua) * weight_b + (uc - ua) * weight_c
 			var sample := Vector2i(texel.clamp(Vector2.ZERO, Vector2.ONE) * pixel_extent)
 			var coverage := smoothstep(opacity - 0.06, opacity + 0.23, texture.get_pixelv(sample).a)
-			var index := y * SIZE.x + x
-			_projection[index] = mini(226, _projection[index] + roundi(coverage * 114.0))
+			_projection[index] += roundi((250 - _projection[index]) * coverage * 0.60)
 
 
 func _penumbra(source: PackedByteArray) -> PackedByteArray:

@@ -45,7 +45,7 @@ vec3 window_reflection(vec3 ray, vec3 outward, vec3 sky) {
 	float incidence = max(dot(ray, outward), 0.20);
 	vec3 opposite = site + ray * (10.5 / incidence);
 	float run = -opposite.z / 7.8;
-	float floor_height = 0.40 + clamp(-opposite.z, 0.0, 156.0) * 0.025;
+	float floor_height = street_elevation(-opposite.z) + 0.15;
 	float level = (opposite.y - floor_height) / 6.3;
 	float roof = 0.89 + 0.07 * sin(floor(run) * 2.14);
 	float fader = smoothstep(roof - 0.04, roof + 0.10, level);
@@ -104,10 +104,15 @@ void fragment() {
 			NORMAL_MAP_DEPTH = 0.53;
 		}
 	} else if (kind < 6.5) {
-		ROUGHNESS = 0.41;
-		METALLIC = 0.12;
-		SPECULAR = 0.44;
-		base = mix(base, vec3(0.24, 0.28, 0.30), 0.17) * (0.94 + 0.055 * sin(UV.y * 115.0));
+		// Painted steel stays dielectric where its enamel is intact. Rain
+		// carries fine rust and road dust toward the bottom of the gate.
+		float foot = 1.0 - smoothstep(0.05, 0.89, COLOR.a * 8.0 - 0.40);
+		vec4 patina = has_weathering ? texture(weathering, vec2(site.x + site.z * 0.81, site.y) * vec2(0.54, 0.36)) : vec4(0.0);
+		float oxide = smoothstep(0.43, 0.88, patina.a + patina.r * 0.33) * (0.06 + 0.65 * foot);
+		base = mix(base * (0.91 + 0.12 * patina.g), vec3(0.25, 0.135, 0.077), oxide * 0.67);
+		ROUGHNESS = 0.38 + patina.g * 0.15 + oxide * 0.33;
+		METALLIC = 0.07;
+		SPECULAR = 0.42;
 	} else if (kind < 7.5 || (kind > 8.5 && kind < 9.5)) {
 		float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float fresnel = pow(1.0 - facing, 2.6);
@@ -155,8 +160,15 @@ void fragment() {
 		float luminance = dot(color, vec3(0.28, 0.60, 0.12));
 		float mineral = surface < 0.5 || surface > 2.5 ? 0.74 : 0.30;
 		if (surface > 0.5 && surface < 1.5) {
-			// Limewash retains the wall pigment, even where the aggregate is pale.
-			base *= mix(vec3(0.47), vec3(1.08), smoothstep(0.12, 0.92, luminance));
+			// Pores in the floated plaster show the grey substrate, while the
+			// raised islands retain their coats of lime and earth pigment.
+			float skin = smoothstep(0.18, 0.81, luminance);
+			base = mix(base * vec3(0.55, 0.54, 0.49), base * 1.08, skin);
+		} else if (surface < 0.5) {
+			// The plinth has grey basalt in pale lime mortar. Keep its mineral
+			// midtones visible when the bottom of the wall is in shade.
+			vec3 stone = mix(vec3(luminance), color, mineral);
+			base = base * (0.27 + 0.70 * stone) + stone * 0.15;
 		} else {
 			base = mix(vec3(luminance), color, mineral) * mix(base, vec3(1.0), 0.25);
 		}
@@ -166,12 +178,22 @@ void fragment() {
 			float vertical = 1.0 - abs((mat3(INV_VIEW_MATRIX) * NORMAL).y);
 			vec2 drift_uv = vec2(site.x * 0.57 + site.z * 0.82, site.y) * vec2(0.163, 0.223);
 			vec4 deposit = texture(weathering, drift_uv);
-			float washed = deposit.r * vertical * (0.17 + 0.61 * damp);
+			float washed = deposit.r * vertical * (0.26 + 0.61 * damp);
 			float chalk = max(deposit.g - 0.37, 0.0) * vertical * (0.52 + damp * 0.49);
 			float bloom = smoothstep(0.31, 0.87, deposit.b) * damp;
 			base *= mix(vec3(1.0), vec3(0.69, 0.65, 0.57), washed);
 			base = mix(base, base * 0.75 + vec3(0.16, 0.147, 0.119), chalk * 0.63);
 			base = mix(base, base * vec3(0.62, 0.71, 0.61), bloom * (surface < 0.5 ? 0.63 : 0.37));
+			if (surface > 0.5) {
+				// The previous coat shows through in broad irregular islands.
+				float worn = smoothstep(0.36, 0.80, deposit.g + 0.21 * deposit.b)
+					* smoothstep(0.18, 0.73, 1.0 - luminance) * vertical;
+				vec3 undercoat = vec3(dot(base, vec3(0.29, 0.58, 0.13))) * vec3(0.99, 0.92, 0.80);
+				base = mix(base, undercoat * 0.83, worn * 0.61);
+				float sill = clamp((kind - 13.0) / 0.375, 0.0, 1.0);
+				float runoff = sill * (0.32 + deposit.r * 0.68) * vertical;
+				base *= mix(vec3(1.0), vec3(0.65, 0.62, 0.54), runoff);
+			}
 		}
 		ROUGHNESS = (surface > 1.5 && surface < 2.5 ? 0.61 : 0.92) - 0.14 * damp;
 		SPECULAR = 0.30;
@@ -230,13 +252,37 @@ void fragment() {
 		base = vec3(0.035, 0.042, 0.044);
 		ROUGHNESS = 0.18;
 		SPECULAR = 0.43;
-	} else {
+	} else if (kind < 20.5) {
 		float row = round(COLOR.a * 3.0);
 		vec2 uv = clamp(UV, vec2(0.004), vec2(0.996));
 		base = texture(signs, vec2(uv.x, (row + uv.y) * 0.25)).rgb;
 		EMISSION = base * 0.09;
 		ROUGHNESS = 0.59;
 		SPECULAR = 0.32;
+	} else {
+		// This inset is inside a single basalt face in the upper-left atlas
+		// quadrant. Its mineral grain can cross a block without a phantom joint.
+		vec2 size = vec2(0.089, 0.060);
+		vec2 address = vec2(0.227, 0.108) + fract(UV) * size;
+		vec2 dx = dFdx(UV) * size;
+		vec2 dy = dFdy(UV) * size;
+		vec3 grain = textureGrad(construction_surfaces, address, dx, dy).rgb;
+		float mineral = dot(grain, vec3(0.28, 0.59, 0.13));
+		float dressing = dot(base, vec3(0.28, 0.59, 0.13));
+		vec3 up = mat3(INV_VIEW_MATRIX) * NORMAL;
+		float tread = smoothstep(0.16, 0.87, up.y);
+		vec3 basalt = mix(vec3(mineral), grain, 0.72);
+		base = basalt * (0.53 + dressing * 0.49) * mix(0.69, 1.01, tread);
+		// The lighter coping and drip edge are dressed stone, with a pale
+		// honed surface only on top. Riser faces retain the dark basalt.
+		float coping = smoothstep(0.72, 0.84, dressing);
+		base = mix(base, basalt * 0.81 + vec3(0.24, 0.23, 0.20), coping * (0.54 + tread * 0.39));
+		if (material_detail) {
+			NORMAL_MAP = textureGrad(construction_normal, address, dx, dy).rgb;
+			NORMAL_MAP_DEPTH = 0.86;
+		}
+		ROUGHNESS = 0.80 + 0.13 * (1.0 - mineral);
+		SPECULAR = 0.30;
 	}
 	if (has_street_light && (kind < 7.5 || kind > 8.5)) {
 		vec3 outward = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);

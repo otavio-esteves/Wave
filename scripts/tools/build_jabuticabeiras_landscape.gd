@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
+const Village = preload("res://scripts/tools/build_jabuticabeiras_coast_village.gd")
 const Ground = preload("res://scripts/tools/build_jabuticabeiras_ground.gd")
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
 const TreeMesh = preload("res://scripts/tools/build_jabuticabeiras_trees.gd")
@@ -17,44 +18,38 @@ const SOUTH_EDGE := -24.0
 const LATERAL_EDGE := 49.0
 const GOLDEN_ANGLE := 2.39996323
 
-# The shelf behind the overlook falls away before the hills rise again. The
-# hills are asymmetric in plan, which keeps the center view open to the valley.
-const NORTH_HILLS := [
-	Vector4(190.0, -25.0, 3.1, 11.0), Vector4(197.0, 22.0, 5.8, 12.0),
-	Vector4(212.0, -36.0, 12.9, 18.0), Vector4(230.0, 35.0, 16.7, 20.0),
-	Vector4(238.0, -17.0, 9.6, 16.0), Vector4(268.0, -51.0, 19.8, 22.0),
-	Vector4(266.0, 67.0, 25.0, 14.0), Vector4(281.0, -2.0, 14.5, 22.0),
-]
 const SOUTH_HILLS := [
 	Vector4(-46.0, 19.0, 7.9, 11.0), Vector4(-54.0, -25.0, 9.5, 14.0),
 	Vector4(-73.0, -47.0, 18.5, 22.0), Vector4(-86.0, 43.0, 17.8, 19.0),
 	Vector4(-105.0, -5.0, 10.3, 22.0), Vector4(-136.0, 8.0, 18.8, 26.0),
 ]
 const GROVES := [
-	Vector4(190, -31, 11, 26), Vector4(198, 30, 11, 28),
-	Vector4(211, -44, 19, 37), Vector4(219, 38, 19, 30),
-	Vector4(238, -17, 17, 36), Vector4(245, 45, 18, 30),
-	Vector4(260, -50, 20, 36), Vector4(266, 56, 22, 29),
+	Vector4(205, 37, 15, 29), Vector4(245, 45, 18, 30),
+	Vector4(166.8, -18.9, 4.4, 9), Vector4(181.5, -19.8, 4.6, 12),
+	Vector4(201.0, -17.0, 5.0, 9), Vector4(223.0, -22.3, 5.9, 11),
+	Vector4(242.2, -33.2, 3.6, 7), Vector4(255.2, -42.5, 4.0, 7),
+	Vector4(264.0, -54.5, 3.6, 7), Vector4(278.9, -66.8, 4.1, 6),
+	Vector4(293.5, -64.0, 4.6, 7), Vector4(244, -19, 5.2, 7), Vector4(259, -37, 7, 12),
+	Vector4(276, -51, 6.5, 11), Vector4(284, -32, 9.0, 12),
+	Vector4(293, -39, 6.5, 10), Vector4(308, -40, 8.5, 18),
+	Vector4(272, 53, 20, 35), Vector4(299, 19, 19, 36),
 	Vector4(-47, -27, 10, 28), Vector4(-46, 22, 15, 42),
 	Vector4(-69, -43, 16, 30), Vector4(-95, 40, 17, 32),
 	Vector4(-110, -9, 19, 27),
-	Vector4(44, -62, 17, 24), Vector4(111, -61, 21, 27),
+	Vector4(44, -62, 17, 24), Vector4(74, -52, 14, 21),
 	Vector4(24, 64, 14, 22), Vector4(109, 58, 12, 28),
 	Vector4(11, -20.5, 6.2, 8), Vector4(34, 22.0, 7.2, 9),
 	Vector4(58, -22.0, 7.8, 10), Vector4(75, 21.0, 7.2, 9),
-	Vector4(101, -22.0, 6.0, 8), Vector4(125, 25.0, 8.0, 10),
-	Vector4(166.0, 24.8, 11.6, 19), Vector4(174.0, -29.0, 13.1, 21),
-	Vector4(179.5, 37.2, 16.4, 27), Vector4(188.0, -41.8, 13.6, 19),
-	Vector4(205.0, 60.5, 20.2, 23), Vector4(253.0, -32.0, 17.5, 22),
+	Vector4(125, 25.0, 8.0, 10),
+	Vector4(166.0, 24.8, 11.6, 19), Vector4(177.0, 30.0, 11.1, 16),
+	Vector4(179.5, 37.2, 16.4, 27), Vector4(226.0, 13.8, 13.6, 19),
+	Vector4(205.0, 60.5, 20.2, 23), Vector4(274.0, -37.0, 10.5, 18),
 	Vector4(-28.0, -20.4, 11.1, 17), Vector4(-34.0, 36.1, 17.0, 19),
 ]
-# The taller native pines sit behind the broadleaf groves, with the central
-# opening kept clear for the low view of the village from Largo do Ipê.
+# Tall pines stand inland, above the roofs.
 const ARAUCARIA_GROVES := [
 	[Vector3(156.0, 24.4, 11.4), Vector3(167.1, 24.9, 14.0), Vector3(172.1, 23.6, 10.8),
 		Vector3(183.5, 33.9, 13.5), Vector3(189.0, 28.2, 11.9)],
-	[Vector3(168.0, -23.5, 12.8), Vector3(177.5, -28.1, 11.1), Vector3(192.1, -38.5, 15.0),
-		Vector3(214.0, -40.2, 13.5), Vector3(221.6, -32.9, 11.6)],
 	[Vector3(-27.1, 17.6, 10.8), Vector3(-37.0, 20.0, 14.6), Vector3(-52.5, 18.2, 12.8),
 		Vector3(-32.0, -19.1, 13.4), Vector3(-49.0, -23.8, 14.2)],
 	[Vector3(35.8, 31.0, 13.9), Vector3(40.0, 28.4, 10.5), Vector3(69.7, -29.3, 13.6),
@@ -64,19 +59,23 @@ const REAR_LOTS := [
 	Vector3(11.2, 19.6, 5.1), Vector3(20.7, 25.8, 6.2), Vector3(32.8, -23.9, 6.1),
 	Vector3(37.1, 16.9, 4.7), Vector3(49.6, -20.7, 6.4), Vector3(56.2, 23.2, 5.8),
 	Vector3(68.9, 17.4, 6.0), Vector3(77.8, -23.6, 5.2), Vector3(82.5, 27.2, 6.8),
-	Vector3(96.3, 19.0, 5.5), Vector3(110.8, -21.2, 5.8), Vector3(117.7, 20.5, 4.8),
-	Vector3(128.5, -26.3, 6.2), Vector3(138.8, 22.9, 6.0),
+	Vector3(96.3, 19.0, 5.5), Vector3(117.7, 20.5, 4.8),
+	Vector3(138.8, 22.9, 6.0),
 ]
 
+const TreeClearance = preload("res://scripts/tools/street/tree_clearance.gd")
+
 var _masonry: Masonry
+var _tree_clearance: TreeClearance
 var _random := RandomNumberGenerator.new()
 var _terrain := ShaderMaterial.new()
 var _canopy_material: ShaderMaterial
 var _canopy_meshes: Array[ArrayMesh] = []
 
 
-func _init(masonry: Masonry) -> void:
+func _init(masonry: Masonry, tree_clearance: TreeClearance) -> void:
 	_masonry = masonry
+	_tree_clearance = tree_clearance
 
 
 func build(parent: Node3D) -> void:
@@ -84,6 +83,8 @@ func build(parent: Node3D) -> void:
 	_terrain.resource_name = "CapimEMataDaEncosta"
 	_terrain.shader = Slope
 	_terrain.set_shader_parameter("meadow_map", Meadow)
+	_terrain.set_shader_parameter("sea_level", _sea_level())
+	_terrain.set_shader_parameter("coast_start", NORTH_EDGE)
 	_terrain.set_shader_parameter("woodland_map", Woods)
 	for side: float in [-1.0, 1.0]:
 		var start := -130.0 if side < 0.0 else LATERAL_EDGE - 0.7
@@ -96,10 +97,15 @@ func build(parent: Node3D) -> void:
 		Rect2(0.0, -150.0, 131.0, 127.0),
 	]:
 		_patch(parent, rect, 2.2)
+	_water(parent)
+	_hillside_houses()
+	Village.new().build(parent, self)
+
+
+func plant_groves(parent: Node3D) -> void:
 	_install_canopy_meshes()
 	_forest(parent)
 	_araucarias(parent)
-	_hillside_houses()
 
 
 func _patch(parent: Node3D, area: Rect2, spacing: float) -> void:
@@ -118,15 +124,20 @@ func _patch(parent: Node3D, area: Rect2, spacing: float) -> void:
 				point.y -= 0.045
 			vertices.append(point)
 			local.append(Vector2(offset, station))
-			var across := _ground(station, offset + 1.3) - _ground(station, offset - 1.3)
-			var along := _ground(station + 1.3, offset) - _ground(station - 1.3, offset)
-			var normal := across.cross(along).normalized()
+	var width := across_count + 1
+	for lane in lane_count + 1:
+		for column in across_count + 1:
+			var index := lane * width + column
+			var left := lane * width + maxi(0, column - 1)
+			var right := lane * width + mini(across_count, column + 1)
+			var lower := maxi(0, lane - 1) * width + column
+			var upper := mini(lane_count, lane + 1) * width + column
+			var normal := (vertices[right] - vertices[left]).cross(vertices[upper] - vertices[lower]).normalized()
 			normals.append(normal)
-			shades.append(_biome(station, offset, normal))
+			shades.append(_biome(local[index].y, local[index].x, normal))
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_material(_terrain)
-	var width := across_count + 1
 	for lane in lane_count:
 		for column in across_count:
 			var lower := lane * width + column
@@ -159,17 +170,52 @@ func _height(station: float, offset: float) -> float:
 	var flutes := sin(station * 0.116 + offset * 0.127) * 1.28 + cos(station * 0.055 - offset * 0.23) * 1.67
 	var bank := (west_flank if offset < 0.0 else east_flank) + flutes * smoothstep(0.0, 34.0, reach)
 	bank *= 1.0 - smoothstep(15.0, 52.0, length)
+	if offset < 0.0:
+		bank = lerpf(bank, -reach * 0.20, smoothstep(89.0, 109.0, station))
+	if station > NORTH_EDGE:
+		var shore := offset - _shoreline(station)
+		var fold := 0.26 * sin(offset * 0.42 + station * 0.096) + 0.53 * sin(station * 0.165)
+		var beach := minf(shore, 10.0) * 0.105
+		var rise := maxf(shore - 10.0, 0.0) * (0.25 + 0.079 * sin(station * 0.058))
+		var headland := minf(beach + rise, 18.0) + fold * 0.52
+		var upcountry := 10.0 * smoothstep(17.0, 83.0, shore) * (0.66 + 0.34 * cos(station * 0.10))
+		return lerpf(street_lift + bank, _sea_level() + headland + upcountry - Layout.grade(station),
+			smoothstep(0.0, 29.0, length))
 	if is_equal_approx(inside, station):
 		return street_lift + bank
 	var floor_height := -6.0 - 0.044 * length
 	var hills := 0.0
-	for hill: Vector4 in (NORTH_HILLS if station > NORTH_EDGE else SOUTH_HILLS):
+	for hill: Vector4 in SOUTH_HILLS:
 		var separation := Vector2((station - hill.x) * 1.14, offset - hill.y).length_squared()
 		var h := hill.z * exp(-separation / (hill.w * hill.w * 1.47))
 		hills = maxf(hills, h) + minf(hills, h) * 0.33
 	var variation := sin(station * 0.128 + offset * 0.092) * 0.95 + cos(station * 0.191 - offset * 0.115) * 0.62
 	variation += sin(station * 0.43 + offset * 0.27) * 0.29 + cos(station * 0.36 - offset * 0.42) * 0.24
 	return lerpf(street_lift + bank, floor_height + hills + variation, smoothstep(0.0, 15.0, length))
+
+
+func _shoreline(station: float) -> float:
+	var headland := (station - 278.0) / 24.0
+	return -23.0 - 0.39 * (station - NORTH_EDGE) - 27.0 * exp(-headland * headland)
+
+
+func _sea_level() -> float:
+	return Layout.grade(140.0) - 14.25
+
+
+func _water(parent: Node3D) -> void:
+	var surface := PlaneMesh.new()
+	surface.size = Vector2(840.0, 570.0)
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://assets/shaders/jabuticabeiras/bay_water.gdshader")
+	finish.set_shader_parameter("shore", preload("res://assets/textures/jabuticabeiras/baia-do-mirante.png"))
+	var water := MeshInstance3D.new()
+	water.name = "Baia"
+	water.mesh = surface
+	water.material_override = finish
+	water.position = Vector3(-187.0, _sea_level(), -350.0)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(water)
 
 
 func _biome(station: float, offset: float, normal: Vector3) -> Color:
@@ -201,9 +247,17 @@ func _install_canopy_meshes() -> void:
 
 
 func _forest(parent: Node3D) -> void:
+	var trunks := TreeMesh.new().build_distant_bark(0)
+	var timber := StandardMaterial3D.new()
+	timber.albedo_texture = CONIFER_BARK
+	timber.vertex_color_use_as_albedo = true
+	timber.albedo_color = Color("8e8272")
+	timber.roughness = 0.96
 	# Groups follow crests and sheltered hollows. Houses occupy the gaps.
 	for patch_index in GROVES.size():
 		var patch: Vector4 = GROVES[patch_index]
+		var shoreline := patch.x > 154.0 and patch.y < 0.0
+		var trunk_placements: Array = []
 		var placements: Array[Array] = [[], [], []]
 		var orientation := Basis(Vector3.UP, patch_index * GOLDEN_ANGLE)
 		for index in int(patch.w):
@@ -216,11 +270,21 @@ func _forest(parent: Node3D) -> void:
 			var species := index % 3
 			var tree := _ground(station, offset)
 			var shape := Vector3(age * _random.randf_range(0.72, 1.13), age, age * _random.randf_range(0.68, 1.07))
-			placements[species].append(Transform3D(Basis(Vector3.UP, angle).scaled_local(shape), tree))
+			var frame := Transform3D(Basis(Vector3.UP, angle).scaled_local(shape), tree)
+			var bounds := _canopy_meshes[species].get_aabb()
+			if shoreline:
+				bounds = bounds.merge(trunks.get_aabb())
+			if _tree_clearance.fits(frame, bounds):
+				placements[species].append(frame)
+				if shoreline:
+					trunk_placements.append(frame)
 		for species in 3:
 			var label := "Mata_%d_%d" % [patch_index, species]
 			_group(parent, label, _ground(patch.x, patch.y), placements[species],
 				_canopy_meshes[species], _canopy_material)
+
+		if shoreline:
+			_group(parent, "Mata_%d_fustes" % patch_index, _ground(patch.x, patch.y), trunk_placements, trunks, timber)
 
 
 func _araucarias(parent: Node3D) -> void:
@@ -245,7 +309,10 @@ func _araucarias(parent: Node3D) -> void:
 			var turn := index * GOLDEN_ANGLE + area * 0.91
 			var shape := Vector3(0.91 + 0.09 * sin(turn), 1.0, 0.94 + 0.12 * cos(turn)) * site.z
 			var matrix := Transform3D(Basis(Vector3.UP, turn).scaled_local(shape), _ground(site.x, site.y))
-			placements[index % 2].append(matrix)
+			var model: Dictionary = conifers[index % 2]
+			var bounds: AABB = model.bark.get_aabb().merge(model.leaves.get_aabb())
+			if _tree_clearance.fits(matrix, bounds):
+				placements[index % 2].append(matrix)
 		for species in 2:
 			var label := "Mata_Araucaria_%d_%d" % [area, species]
 			var tree: Dictionary = conifers[species]
@@ -255,6 +322,8 @@ func _araucarias(parent: Node3D) -> void:
 
 func _group(parent: Node3D, label: String, center: Vector3, placements: Array, mesh: ArrayMesh,
 		material: Material) -> void:
+	if placements.is_empty():
+		return
 	var multimesh := BakedMultiMesh.new()
 	multimesh.mesh = mesh
 	var transforms: Array[Transform3D] = []
@@ -273,13 +342,6 @@ func _group(parent: Node3D, label: String, center: Vector3, placements: Array, m
 
 func _hillside_houses() -> void:
 	var lots := [
-		Vector4(193, -14.4, 4.7, 0.38), Vector4(197, -20.7, 5.2, 0.12),
-		Vector4(204, -14.1, 4.5, -0.29), Vector4(206, -24.8, 4.8, 0.27),
-		Vector4(213, -16.1, 5.7, 0.10), Vector4(216, -27.5, 4.6, 0.38),
-		Vector4(218, -9.3, 4.9, -0.25),
-		Vector4(199, 16.0, 4.7, -0.33), Vector4(204, 23.5, 5.7, -0.41),
-		Vector4(212, 13.2, 4.7, 0.26), Vector4(218, 22.0, 6.1, -0.06),
-		Vector4(223, 28.5, 4.6, -0.39), Vector4(231, 29.8, 5.5, -0.21),
 		Vector4(-41, 15.9, 5.4, PI + 0.29), Vector4(-48, 26.7, 4.9, PI - 0.31),
 		Vector4(-58, 15.5, 4.6, PI + 0.18), Vector4(-62, 22.7, 5.2, PI - 0.29),
 	]
@@ -304,7 +366,10 @@ func _cottage(site: Vector3, width: float, yaw: float, index: int) -> void:
 	var half := width * 0.5
 	var eaves := half + 0.24
 	var peak := height + 0.88 + (index % 3) * 0.14
-	_masonry.begin(Transform3D(Basis(Vector3.UP, yaw), foundation))
+	var frame := Transform3D(Basis(Vector3.UP, yaw), foundation)
+	_tree_clearance.add(frame, AABB(Vector3(-eaves, -2.1, -depth - 0.36),
+		Vector3(eaves * 2.02, peak + 2.25, depth + 0.72)))
+	_masonry.begin(frame)
 	_masonry.box(Vector3(0, -0.96, -depth * 0.5), Vector3(width + 0.17, 2.05, depth + 0.42), M.STONE, Color("8e8e7e"), 0.92)
 	_masonry.box(Vector3(0, height * 0.5, -depth * 0.5), Vector3(width, height, depth), M.PLASTER, wall)
 	_masonry.quad(Vector3(-eaves, height, 0.32), Vector3(eaves, height, 0.32),

@@ -1,13 +1,15 @@
+#include "res://assets/shaders/jabuticabeiras/street_layout.gdshaderinc"
+
 uniform sampler2D sky_panorama : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D street_radiance : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool uses_street_sky = false;
 instance uniform float reflection_daylight : instance_index(0) = 1.0;
 instance uniform float reflection_overcast : instance_index(10) = 0.0;
 
-// Eight panoramas at 20 m intervals occupy two columns and four rows. Both
+// Eight panoramas at 24 m intervals occupy two columns and four rows. Both
 // radiance and diffuse irradiance share this layout at different resolutions.
 vec2 probe_pair(float station) {
-	float f = clamp((station - 13.0) / 20.0, 0.0, 7.0);
+	float f = clamp((station - 13.0) / 24.0, 0.0, 7.0);
 	float lo = min(floor(f), 6.0);
 	return vec2(lo, smoothstep(0.0, 1.0, f - lo));
 }
@@ -22,14 +24,24 @@ vec2 probe_margin(sampler2D atlas, float lod) {
 	return min(vec2(0.16), vec2(2.0, 4.0) / vec2(textureSize(atlas, 0)) * (0.5 * exp2(ceil(lod))));
 }
 
+// Hemispherical irradiance and rough reflections have broad enough lobes
+// to interpolate the two neighbouring probes without parallax correction.
+vec3 filtered_street(sampler2D atlas, vec3 ray, float station, float lod) {
+	vec2 pair = probe_pair(station);
+	vec2 margin = probe_margin(atlas, lod);
+	return mix(textureLod(atlas, street_probe_uv(ray, pair.x, margin), lod).rgb,
+		textureLod(atlas, street_probe_uv(ray, pair.x + 1.0, margin), lod).rgb, pair.y);
+}
+
 vec3 probe_origin(float station) {
-	float center = 0.037 * (station - 48.0) + 3.8 * sin((station - 22.0) * 0.052);
-	float grade = 0.25 + station * 0.025 + sin(station * 0.042) * 0.37 + smoothstep(55.0, 97.0, station) * 0.21;
+	float center = -1.4 + 0.015 * station + 0.62 * street_ramp_distance(station, 86.0, 148.0);
+	center += 0.95 * street_ramp_distance(station, 132.0, 184.0);
+	float grade = street_elevation(station);
 	return vec3(center, grade + 1.2, -station);
 }
 
 vec3 probe_sample(vec3 ray, vec3 hit, float index, float lod, vec2 margin) {
-	vec3 projected = normalize(hit - probe_origin(13.0 + 20.0 * index));
+	vec3 projected = normalize(hit - probe_origin(13.0 + 24.0 * index));
 	vec3 direction = normalize(mix(projected, ray, smoothstep(0.27, 0.77, ray.y)));
 	return textureLod(street_radiance, street_probe_uv(direction, index, margin), lod).rgb;
 }
@@ -37,10 +49,11 @@ vec3 probe_sample(vec3 ray, vec3 hit, float index, float lod, vec2 margin) {
 vec3 street_reflected_light(vec3 ray, vec3 site, float lod) {
 	float at = -site.z;
 	vec3 origin = probe_origin(at);
-	vec2 right = normalize(vec2(1.0, 0.037 + 0.1976 * cos((at - 22.0) * 0.052)));
+	float tangent = 0.015 + 0.62 * clamp((at - 86.0) / 62.0, 0.0, 1.0) + 0.95 * clamp((at - 132.0) / 52.0, 0.0, 1.0);
+	vec2 right = normalize(vec2(1.0, tangent));
 	vec2 back = vec2(-right.y, right.x);
 	vec3 local_ray = vec3(dot(ray.xz, right), ray.y, dot(ray.xz, back));
-	float turning_area = 1.0 - smoothstep(6.0, 16.0, at) + smoothstep(136.0, 147.0, at);
+	float turning_area = 1.0 - smoothstep(6.0, 16.0, at) + smoothstep(174.0, 183.0, at);
 	vec3 extent = vec3(7.1 + 2.75 * turning_area, ray.y < 0.0 ? 1.2 : 14.0, 24.0);
 	vec3 offset = vec3(dot(site.xz - origin.xz, right), site.y - origin.y, 0.0);
 	offset = clamp(offset, -extent + 0.03, extent - 0.03);

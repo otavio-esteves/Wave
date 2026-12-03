@@ -1,9 +1,10 @@
 extends RefCounted
 
+const Ground = preload("res://scripts/tools/build_jabuticabeiras_ground.gd")
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
-const BOUNDS := Rect2(-30.0, -181.0, 70.0, 207.0)
-const PIXELS_PER_METER := 8
-const SIZE := Vector2i(70, 207) * PIXELS_PER_METER
+const BOUNDS := Rect2(-28, -208, 126, 234)
+const PIXELS_PER_METER := 12
+const SIZE := Vector2i(BOUNDS.size) * PIXELS_PER_METER
 const CONTACT_RANGE := 1.08
 
 var _sunlight := PackedByteArray()
@@ -12,7 +13,7 @@ var _light := PackedByteArray()
 var _grain := FastNoiseLite.new()
 
 
-func bake(solids: StaticBody3D, trees: Array[Vector4], lamps: Array[Vector4]) -> ImageTexture:
+func bake(solids: StaticBody3D, canopy_shadows: Array[Vector4], lamps: Array[Vector4]) -> ImageTexture:
 	_sunlight.resize(SIZE.x * SIZE.y)
 	_contact.resize(SIZE.x * SIZE.y)
 	_light.resize(SIZE.x * SIZE.y)
@@ -24,8 +25,8 @@ func bake(solids: StaticBody3D, trees: Array[Vector4], lamps: Array[Vector4]) ->
 		var half := box.size * 0.5
 		_footprint(collider.transform, half)
 		_box_shadow(collider.transform, half)
-	for tree in trees:
-		_crown(Vector3(tree.x, tree.y, tree.z), tree.w)
+	for lobe in canopy_shadows:
+		_crown_lobe(Vector3(lobe.x, lobe.y, lobe.z), lobe.w)
 	for lamp in lamps:
 		_light_pool(lamp)
 	var pixels := PackedByteArray()
@@ -52,9 +53,9 @@ func _pixel(point: Vector3) -> Vector2:
 func _project(point: Vector3) -> Vector2:
 	var sun := Layout.SUN_DIRECTION
 	var projection := point
-	for iteration in 2:
+	for iteration in 3:
 		var road := Layout.coordinates(Vector2(projection.x, projection.z))
-		var grade := Layout.position_at(road.y, road.x).y
+		var grade := Layout.position_at(road.y, road.x, Ground.surface_lift(road.y, road.x)).y
 		projection = point - sun * ((point.y - grade) / sun.y)
 	return _pixel(projection)
 
@@ -92,23 +93,19 @@ func _box_shadow(frame: Transform3D, half: Vector3) -> void:
 				_sunlight[y * SIZE.x + x] = 248
 
 
-func _crown(site: Vector3, height: float) -> void:
-	for cluster in 15:
-		var angle := cluster * 2.399963
-		var span := 0.09 + 0.12 * (1.0 - cluster / 15.0)
-		var branch := Vector3(cos(angle) * span, 0.62 + 0.19 * cluster / 15.0, sin(angle) * span) * height
-		var center := _project(site + branch)
-		var radius := height * (0.095 + 0.028 * sin(angle)) * PIXELS_PER_METER
-		var spread := Vector2(radius * 1.28, radius)
-		var bounds := _clip(Rect2(center - spread, spread * 2.0))
-		for y in range(bounds.position.y, bounds.end.y):
-			for x in range(bounds.position.x, bounds.end.x):
-				var point := Vector2(x + 0.5, y + 0.5) - center
-				var distance := (point / spread).length()
-				var gaps := 0.56 + 0.44 * smoothstep(-0.48, 0.34, _grain.get_noise_2d(x * 0.37, y * 0.37))
-				var opacity := (1.0 - smoothstep(0.15, 1.0, distance)) * gaps * 237.0
-				var index := y * SIZE.x + x
-				_sunlight[index] = maxi(_sunlight[index], roundi(opacity))
+func _crown_lobe(site: Vector3, extent: float) -> void:
+	var center := _project(site)
+	var radius := extent * PIXELS_PER_METER
+	var spread := Vector2(radius * 1.28, radius)
+	var bounds := _clip(Rect2(center - spread, spread * 2.0))
+	for y in range(bounds.position.y, bounds.end.y):
+		for x in range(bounds.position.x, bounds.end.x):
+			var point := Vector2(x + 0.5, y + 0.5) - center
+			var distance := (point / spread).length()
+			var gaps := 0.56 + 0.44 * smoothstep(-0.48, 0.34, _grain.get_noise_2d(x * 0.37, y * 0.37))
+			var opacity := (1.0 - smoothstep(0.15, 1.0, distance)) * gaps * 237.0
+			var index := y * SIZE.x + x
+			_sunlight[index] = maxi(_sunlight[index], roundi(opacity))
 
 
 func _light_pool(lamp: Vector4) -> void:

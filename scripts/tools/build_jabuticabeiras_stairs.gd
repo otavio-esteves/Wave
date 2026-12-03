@@ -36,18 +36,21 @@ func build(facades: RefCounted) -> void:
 		_treads(index, y, z)
 		for side: float in [-1.0, 1.0]:
 			var x := side * (HALF_WIDTH + 0.22)
-			_box(Vector3(x, y * 0.5 + 0.17, z), Vector3(0.43, y + 0.74, STEP_DEPTH + 0.014), "basalt_wall", true)
-			_box(Vector3(x, y + 0.57, z), Vector3(0.51, 0.066, STEP_DEPTH + 0.018), "coping")
+			var center := Vector3(x, y * 0.5 + 0.17, z)
+			var size := Vector3(0.43, y + 0.74, STEP_DEPTH)
+			_street.add_collision(_frame * center, size, _yaw)
+			_masonry.box(center, size, M.RUBBLE, Color("979485"))
+			_masonry.eased_box(Vector3(x, y + 0.57, z + 0.010), Vector3(0.52, 0.086, STEP_DEPTH + 0.037),
+				0.016, M.CUT_STONE, Color("d9d2bf"))
 			if index % 3 == 0:
 				_post(Vector3(x, y + 0.60, z))
 	for direction: float in [-1.0, 1.0]:
 		var x := direction * (HALF_WIDTH + 0.22)
-		_street.beam(_frame * Vector3(x, 0.98, -0.34), _frame * Vector3(x, STEPS * STEP_RISE + 0.91, -6.44),
-			0.035, "dark_iron")
-		_box(Vector3(x, 0.64, 0.34), Vector3(0.59, 1.46, 0.61), "basalt_wall", true)
-		_box(Vector3(x, 1.38, 0.34), Vector3(0.67, 0.12, 0.72), "coping")
-		_box(Vector3(x, 1.53, 0.34), Vector3(0.24, 0.20, 0.25), "amber_light")
-		_box(Vector3(x, 1.65, 0.34), Vector3(0.32, 0.055, 0.32), "dark_iron")
+		var first := Vector3(x, STEP_RISE + 0.96, -0.64)
+		var slope := Vector3(0, STEP_RISE / STEP_DEPTH, -1.0)
+		var last := first + slope * (STEP_DEPTH * (STEPS - 1) + 0.20)
+		_street.beam(_frame * (first - slope * 0.30), _frame * last, 0.034, "dark_iron")
+		_entry_pier(x, int(direction))
 		_street.add_lamp(_frame * Vector3(x, 1.52, 0.49), 2.5, 0.74, 0.53)
 		_planting(direction)
 	_terraces()
@@ -65,10 +68,36 @@ func _treads(index: int, y: float, z: float) -> void:
 		var face := z + STEP_DEPTH * 0.526
 		var lift := 0.021 + 0.008 * sin(block * 1.98 + index * 2.4)
 		var tone := Color("a9a496").darkened(0.027 * ((block * 6 + index * 3) % 7))
-		_masonry.box(Vector3((left + right) * 0.5, y + 0.011, z + 0.012),
-			Vector3(right - left, 0.049, STEP_DEPTH + 0.029), M.STONE, tone)
+		_masonry.eased_box(Vector3((left + right) * 0.5, y - STEP_RISE * 0.42, z + 0.012),
+			Vector3(right - left, STEP_RISE + 0.023, STEP_DEPTH + 0.039), 0.012, M.CUT_STONE, tone)
 		_masonry.quad(Vector3(left, y - 0.018, face + 0.033), Vector3(right, y - 0.018, face + 0.033),
-			Vector3(right, y + lift, face + 0.017), Vector3(left, y + lift, face + 0.017), M.STONE, tone.darkened(0.12))
+			Vector3(right, y + lift, face + 0.017), Vector3(left, y + lift, face + 0.017), M.CUT_STONE, tone.lightened(0.06))
+
+
+func _entry_pier(x: float, side: int) -> void:
+	var center := Vector3(x, 0.64, 0.34)
+	_street.add_collision(_frame * center, Vector3(0.59, 1.46, 0.61), _yaw)
+	_masonry.box(center, Vector3(0.578, 1.45, 0.60), M.CUT_STONE, Color("b4aa96"))
+	# Opposing split courses make a bonded pier, including the returns that
+	# are visible to a driver passing the stairway at a shallow angle.
+	var course := 0.202
+	for row in 7:
+		var split := 0.38 + 0.16 * sin(2.3 * row + side)
+		for piece in 2:
+			var start := 0.0 if piece == 0 else split
+			var end := split if piece == 0 else 1.0
+			var block := Vector3(0.61, course - 0.012, 0.63)
+			var axis := 0 if row % 2 == 0 else 2
+			var offset := Vector3(0.0, -0.065 + (row + 0.5) * course, 0.0)
+			offset[axis] = ((start + end) * 0.5 - 0.5) * block[axis]
+			block[axis] = block[axis] * (end - start) - 0.011
+			var tone := Color("76766a").lerp(Color("9d9787"), 0.5 + 0.38 * sin(4.51 * row + 2.18 * piece + side))
+			_masonry.eased_box(Vector3(x, 0, 0.34) + offset, block, 0.011, M.CUT_STONE, tone)
+	_masonry.eased_box(Vector3(x, 1.34, 0.34), Vector3(0.63, 0.067, 0.66), 0.013, M.CUT_STONE, Color("a19a87"))
+	_masonry.eased_box(Vector3(x, 1.398, 0.34), Vector3(0.69, 0.105, 0.72), 0.018, M.CUT_STONE, Color("d6d0c0"))
+	_box(Vector3(x, 1.487, 0.34), Vector3(0.275, 0.073, 0.28), "dark_iron")
+	_masonry.eased_box(Vector3(x, 1.569, 0.34), Vector3(0.255, 0.154, 0.25), 0.016, M.GLASS, Color("e3dac0"))
+	_box(Vector3(x, 1.662, 0.34), Vector3(0.305, 0.037, 0.31), "zinc")
 
 
 func _planting(direction: float) -> void:
@@ -128,7 +157,8 @@ func _courtyard(facades: RefCounted) -> void:
 
 
 func _post(base: Vector3) -> void:
-	_box(base + Vector3.UP * 0.31, Vector3(0.047, 0.62, 0.047), "dark_iron")
+	_box(base + Vector3.UP * 0.18, Vector3(0.044, 0.36, 0.044), "dark_iron")
+	_masonry.box(base + Vector3.UP * 0.018, Vector3(0.098, 0.036, 0.098), M.METAL, Color("73766d"))
 
 
 func _box(center: Vector3, size: Vector3, material: String, solid := false) -> void:

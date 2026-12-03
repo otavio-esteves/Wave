@@ -12,30 +12,33 @@ const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
 const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
 const Streetscape = preload("res://scripts/tools/build_jabuticabeiras_streetscape.gd")
 const StreetMeshes = preload("res://scripts/tools/street/street_meshes.gd")
+const CanopyLight = preload("res://scripts/tools/street/canopy_light.gd")
+const PlantedTreeMesh = preload("res://scripts/tools/street/planted_tree_mesh.gd")
+const TreeClearance = preload("res://scripts/tools/street/tree_clearance.gd")
 const TreeMesh = preload("res://scripts/tools/build_jabuticabeiras_trees.gd")
-const SurfaceRelief = preload("res://scripts/tools/build_jabuticabeiras_road_surface.gd")
 const ParkedCar = preload("res://scripts/tools/street/parked_car_mesh.gd")
 const F = Facades.Facade
 
-# Station, frontage, height, elevation, setback and tiled roof. Lots follow
-# the curve individually, with a few yards breaking up the row of facades.
+# Station, frontage, eaves, facade, setback beyond the walk and tiled roof.
 const LEFT := [
-	[5.6, 8.35, 4.02, F.IVORY, 1.05, true], [15.7, 7.8, 7.76, F.GARAGE, 0.56, false],
-	[25.0, 8.7, 5.49, F.WORKSHOP, 0.90, false], [36.8, 6.8, 8.36, F.BLUE, 1.18, false],
-	[45.9, 8.2, 5.87, F.BRICK, 1.05, true], [56.7, 7.0, 3.63, F.MARKET, 3.41, true],
-	[68.8, 8.1, 5.30, F.IVORY, 0.94, true], [78.1, 7.2, 7.74, F.OLIVE, 0.44, false],
-	[89.7, 8.9, 5.52, F.GARAGE, 0.37, false], [101.0, 7.4, 5.8, F.BRICK, 0.48, true],
-	[112.7, 8.3, 3.81, F.OLIVE, 2.05, true], [122.0, 7.7, 7.24, F.BLUE, 1.78, false],
-	[129.7, 7.2, 5.6, F.IVORY, 0.53, false], [142.4, 8.6, 6.21, F.GARAGE, 0.31, true],
+	[5.6, 8.35, 4.02, F.IVORY, 1.05, true], [15.7, 7.8, 5.72, F.GARAGE, 0.56, false],
+	[25.0, 8.7, 5.49, F.WORKSHOP, 0.90, false],
+	[35.6, 8.8, 5.86, F.AZUL_COLONIAL, 0.38, true],
+	[45.6, 9.6, 5.73, F.OCRE_COLONIAL, 0.47, true],
+	[55.6, 7.2, 5.42, F.OCRE_COLONIAL, 1.62, true],
+	[67.5, 8.2, 3.66, F.CASA_COM_VARANDA, 3.95, true],
+	[87.0, 8.4, 5.12, F.CASA_COM_VARANDA, 4.15, true],
 ]
 const RIGHT := [
 	[5.4, 8.6, 4.8, F.BRICK, 0.82, true], [15.9, 8.0, 6.75, F.BAKERY, 1.80, true],
-	[24.5, 7.1, 5.45, F.HARDWARE, 0.84, true], [40.4, 7.6, 5.85, F.OLIVE, 1.28, true],
-	[48.6, 7.3, 7.65, F.BLUE, 0.86, false], [56.3, 7.8, 4.42, F.IVORY, 2.28, true],
-	[65.9, 7.3, 3.74, F.BRICK, 1.46, true], [77.7, 8.7, 6.29, F.GARAGE, 0.28, false],
-	[88.4, 8.4, 7.48, F.OLIVE, 0.68, false], [97.9, 7.9, 5.32, F.BRICK, 0.92, true],
-	[105.1, 6.8, 6.1, F.IVORY, 1.04, false], [115.8, 7.8, 5.55, F.BLUE, 1.34, true],
-	[127.9, 8.4, 3.85, F.OLIVE, 2.11, true], [143.0, 9.4, 6.29, F.BRICK, 0.68, true],
+	[24.5, 7.1, 5.45, F.HARDWARE, 0.84, true],
+	[39.6, 8.6, 5.79, F.SOBRADO_DA_ESCADA, 0.62, true],
+	[63.5, 9.1, 4.09, F.CASA_COM_VARANDA, 4.31, true],
+	[84.5, 9.8, 3.81, F.CASA_COM_VARANDA, 4.62, true],
+	[106.0, 8.1, 5.16, F.CASA_COM_VARANDA, 4.54, true],
+	[132.5, 9.8, 4.93, F.CASA_COM_VARANDA, 3.95, true],
+	[149.0, 8.6, 3.68, F.CASA_COM_VARANDA, 3.78, true],
+	[166.0, 11.6, 5.79, F.CASA_COM_VARANDA, 3.72, true],
 ]
 const STUCCO = preload("res://assets/textures/neighborhood/stucco-albedo.res")
 const STONE = preload("res://assets/textures/neighborhood/limestone-albedo.res")
@@ -43,24 +46,30 @@ const STONE_NORMAL = preload("res://assets/textures/neighborhood/limestone-norma
 const BASALT = preload("res://assets/textures/jabuticabeiras/basalto-assentado.png")
 const ROOF = preload("res://assets/textures/jabuticabeiras/telha-colonial.png")
 const LEAVES = preload("res://assets/textures/jabuticabeiras/jabuticaba-spray.png")
-const IPE = preload("res://assets/textures/jabuticabeiras/ipe-amarelo.png")
 const HYDRANGEA = preload("res://assets/textures/jabuticabeiras/hortensia-serra.png")
 const FERN = preload("res://assets/textures/jabuticabeiras/samambaia.png")
 const SPRING_VINE = preload("res://assets/textures/jabuticabeiras/primavera-em-flor.png")
 const XANADU = preload("res://assets/textures/jabuticabeiras/xanadu.png")
 const FOLIAGE = preload("res://assets/shaders/jabuticabeiras/leaves.gdshader")
 const HALO = preload("res://assets/shaders/jabuticabeiras/lamp_halo.gdshader")
-const BARK = preload("res://assets/textures/jabuticabeiras/casca-jabuticabeira.png")
-const IPE_BARK = preload("res://assets/textures/rally/bark.png")
+const BARK = preload("res://assets/models/trees/textures/jabuticabeira-casca.png")
+const BARK_NORMAL = preload("res://assets/models/trees/jabuticabeira-casca-normal.res")
+const TREE_LIBRARY := "res://assets/models/trees/"
 
+var tree_clearance := TreeClearance.new()
 var _random := RandomNumberGenerator.new()
-var _shade_trees: Array[Vector4] = []
+var _leaf_litter_trees: Array[Vector3] = []
+var _canopy_shadows: Array[Vector4] = []
+var _catalog_plant_finishes: Dictionary[String, ShaderMaterial] = {}
 var _lamps: Array[Vector4] = []
 
 
 func build() -> Node3D:
+	tree_clearance.clear()
 	_random.seed = 982733
-	_shade_trees.clear()
+	_leaf_litter_trees.clear()
+	_canopy_shadows.clear()
+	_catalog_plant_finishes.clear()
 	_lamps.clear()
 	batch_size = 38.0
 	center_batches_vertically = true
@@ -79,9 +88,12 @@ func build() -> Node3D:
 	_terraced_gardens(masonry)
 	Ends.new(self).build(facades, masonry)
 	Stairs.new(self, masonry).build(facades)
-	Landscape.new(masonry).build(scene_root)
+	var landscape := Landscape.new(masonry, tree_clearance)
+	landscape.build(scene_root)
 	Streetscape.new(self, masonry).build()
 	facades.finish(scene_root)
+	tree_clearance.capture_architecture(scene_root)
+	landscape.plant_groves(scene_root)
 	Backdrop.new().build(scene_root)
 	_plants()
 	_verge_detail()
@@ -94,11 +106,12 @@ func build() -> Node3D:
 			for placement: Transform3D in _batches[batch]:
 				max_bar_radius = maxf(max_bar_radius, maxf(placement.basis.x.length(), placement.basis.z.length()))
 	meshes["beam"] = StreetMeshes.round_bar(max_bar_radius)
-	ground.set_surface_bake(ShadowBake.new().bake(_colliders, _shade_trees, _lamps), ShadowBake.BOUNDS)
+	ground.set_surface_bake(ShadowBake.new().bake(_colliders, _canopy_shadows, _lamps), ShadowBake.BOUNDS)
 	finish()
-	_finish_foliage()
+	_finish_plant_materials()
 	_finish_lights()
 	_finish_street_materials()
+	scene_root.set_meta("tree_clearance_volumes", tree_clearance.volumes)
 	scene_root.set_meta("street_length", Layout.LENGTH)
 	scene_root.set_meta("facade_count", LEFT.size() + RIGHT.size())
 	return scene_root
@@ -143,6 +156,10 @@ func _setup_finishes() -> void:
 	materials["wood"].uv1_triplanar = true
 	materials["wood"].uv1_world_triplanar = true
 	materials["wood"].uv1_scale = Vector3.ONE * 0.92
+	materials["planter"].albedo_texture = STUCCO
+	materials["planter"].uv1_triplanar = true
+	materials["planter"].uv1_scale = Vector3.ONE * 1.1
+	materials["planter"].roughness = 0.88
 	materials["brick_wall"].albedo_texture = STUCCO
 	materials["brick_wall"].uv1_triplanar = true
 	materials["brick_wall"].uv1_world_triplanar = true
@@ -169,18 +186,11 @@ func _setup_finishes() -> void:
 	bark.albedo_color = Color("b1a8a0")
 	bark.albedo_texture = BARK
 	bark.normal_enabled = true
-	bark.normal_texture = SurfaceRelief.relief_for(BARK, 1.58, 768)
+	bark.normal_texture = BARK_NORMAL
 	bark.normal_scale = 0.58
 	bark.vertex_color_use_as_albedo = true
 	bark.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	materials["tree_bark"] = bark
-	var ipe_bark := bark.duplicate() as StandardMaterial3D
-	ipe_bark.resource_name = "casca-ipe"
-	ipe_bark.albedo_texture = IPE_BARK
-	ipe_bark.albedo_color = Color("b6aca1")
-	ipe_bark.normal_texture = preload("res://assets/textures/rally/bark_normal.png")
-	ipe_bark.normal_scale = 0.49
-	materials["ipe_bark"] = ipe_bark
 	var post := materials["wood"].duplicate() as StandardMaterial3D
 	post.resource_name = "poste-de-madeira"
 	post.albedo_color = Color("716653")
@@ -189,7 +199,6 @@ func _setup_finishes() -> void:
 	# The shared builder batches by a standard material palette. Replace this
 	# entry after batching so the generated canopy can use its own shader.
 	materials["tree_leaves"] = StandardMaterial3D.new()
-	materials["ipe_flowers"] = StandardMaterial3D.new()
 	materials["hydrangea"] = StandardMaterial3D.new()
 	materials["fern"] = StandardMaterial3D.new()
 	materials["climbing_flowers"] = StandardMaterial3D.new()
@@ -231,15 +240,16 @@ func _setup_finishes() -> void:
 	meshes["tank"] = tank
 
 
-func _finish_foliage() -> void:
+func _finish_plant_materials() -> void:
 	var finishes := {
 		materials["tree_leaves"]: _foliage_material("street_leaves", LEAVES),
-		materials["ipe_flowers"]: _foliage_material("ipe_flowers", IPE, true),
 		materials["hydrangea"]: _foliage_material("hydrangea", HYDRANGEA, true, Color("e8f3ff")),
 		materials["fern"]: _foliage_material("fern", FERN),
 		materials["climbing_flowers"]: _foliage_material("climbing_flowers", SPRING_VINE, true, Color("fff0eb")),
 		materials["xanadu"]: _foliage_material("xanadu", XANADU),
 	}
+	for family in _catalog_plant_finishes:
+		finishes[materials[family]] = _catalog_plant_finishes[family]
 	for instance in scene_root.get_children():
 		if not instance is MultiMeshInstance3D:
 			continue
@@ -247,7 +257,7 @@ func _finish_foliage() -> void:
 		if finishes.has(finish):
 			instance.material_override = finishes[finish]
 			instance.visibility_range_end = 0.0
-		elif finish == materials["tree_bark"] or finish == materials["ipe_bark"]:
+		elif finish == materials["tree_bark"] or String(instance.name).begins_with("bark_"):
 			instance.visibility_range_end = 0.0
 
 
@@ -318,14 +328,16 @@ func _frontage(facades: RefCounted, lots: Array, side: float) -> void:
 			floor_lift += 0.12
 		elif lot[3] == F.MARKET:
 			floor_lift += 0.52
+		if lot[3] == F.CASA_COM_VARANDA:
+			floor_lift = maxf(Ground.surface_lift(station, offset), Ground.surface_lift(station, offset - side * 2.3)) + 0.19
 		var land := _edge(station, offset, floor_lift)
 		var depth := 6.6 + float(index % 4) * 0.77
 		facades.add(land, width, height, depth, _facade_yaw(station, side), lot[3], lot[5], 14 + index * 6 + int(side > 0.0))
-	# Infill behind the lots defines the back of the playable corridor.
-	for station: float in [5.0, 22.0, 39.0, 56.0, 73.0, 90.0, 107.0, 124.0, 141.0, 155.0]:
+	# The rear walls end with the contiguous shops. Beyond these lots the
+	# detached houses have individual garden walls and an open view downhill.
+	for station: float in [5.0, 22.0, 39.0]:
 		var here := _edge(station, 17.0 * side, 1.11)
-		var size := Vector3(18.6 if station < 150.0 else 12.5, 2.5, 0.42)
-		add_box(here, size, "brick_wall", true, _facade_yaw(station, side))
+		add_box(here, Vector3(17.6, 2.5, 0.42), "brick_wall", true, _facade_yaw(station, side))
 
 
 func _edge(station: float, offset: float, lift: float) -> Vector3:
@@ -340,8 +352,8 @@ func _facade_yaw(station: float, side: float) -> float:
 func _terraced_gardens(masonry: Masonry) -> void:
 	var structure := Architecture.new(self, masonry)
 	for plot: Vector4 in [Vector4(53.8, -1, 2.81, 0.85), Vector4(59.1, -1, 2.59, 0.66),
-			Vector4(56.3, 1, 2.38, 0.61), Vector4(111.4, -1, 2.91, 0.74),
-			Vector4(130.0, 1, 2.76, 0.82), Vector4(68.2, 1, 2.02, 0.56)]:
+			Vector4(56.3, 1, 2.38, 0.61), Vector4(93.5, -1, 2.67, 0.67),
+			Vector4(126.2, 1, 2.76, 0.82), Vector4(69.3, 1, 2.02, 0.56)]:
 		var setback := plot.y * (Layout.half_width(plot.x) + Layout.SIDEWALK_WIDTH + 0.48)
 		var yaw := _facade_yaw(plot.x, plot.y)
 		var frame := Transform3D(Basis(Vector3.UP, yaw), _surface_position(plot.x, setback))
@@ -363,62 +375,79 @@ func _terraced_gardens(masonry: Masonry) -> void:
 func _install_plant_meshes() -> void:
 	var builder := TreeMesh.new()
 	for index in 3:
-		var mesh := builder.build_street_tree(index)
-		meshes["bark_%d" % index] = mesh.bark
-		meshes["crown_%d" % index] = mesh.leaves
 		meshes["distant_bark_%d" % index] = builder.build_distant_bark(index)
 		meshes["distant_crown_%d" % index] = builder.build_forest_crown(index)
-	var ipe := builder.build_street_tree(2, true)
-	meshes["ipe_boughs"] = ipe.bark
-	meshes["ipe_crown"] = ipe.leaves
 	meshes["shrub"] = builder.build_shrub()
 	meshes["fern"] = builder.build_understory(true)
 	meshes["hydrangea"] = builder.build_understory(false)
 	meshes["climber"] = builder.build_climber()
 	meshes["xanadu"] = builder.build_xanadu()
+	meshes["bananeira"] = builder.build_banana()
+	var blades := StandardMaterial3D.new()
+	blades.vertex_color_use_as_albedo = true
+	blades.cull_mode = BaseMaterial3D.CULL_DISABLED
+	blades.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	blades.roughness = 0.71
+	materials["folha_bananeira"] = blades
 
 
 func _plants() -> void:
-	for tree: Vector4 in [
-		Vector4(11.3, -1.0, 7.9, 0), Vector4(36.6, 1.0, 7.3, 1), Vector4(37.7, -1.0, 6.7, 2),
-		Vector4(50.3, 1.0, 7.8, 0), Vector4(61.7, -1.0, 7.5, 0), Vector4(72.2, 1.0, 6.5, 2),
-		Vector4(81.0, -1.0, 7.1, 1), Vector4(95.5, 1.0, 8.3, 0), Vector4(106.3, -1.0, 7.1, 2),
-		Vector4(120.4, 1.0, 7.4, 0), Vector4(136.2, -1.0, 7.5, 1), Vector4(150.0, 1.0, 7.0, 2),
+	# Signed setback from the curb, crown width, total height and length along the road.
+	# The large trees at the stair and in the gardens frame different parts of the drive.
+	for tree: Array in [
+		["jabuticabeira-aberta", 11.9, -0.55, Vector3(7.6, 8.1, 6.6), 2.7, 180, 1.9, 0.26],
+		["jabuticabeira-alta", 32.1, 0.62, Vector3(6.3, 8.4, 5.9), 3.0, 0, 2.30],
+		["jabuticabeira-bifurcada", 51.9, -0.64, Vector3(4.9, 6.8, 5.1), 2.8, 300, 1.16],
+		["jabuticabeira-torta", 63.7, -0.85, Vector3(6.1, 7.4, 5.6), 3.1, 60, 2.8],
+		["jabuticabeira-redonda", 75.6, 4.70, Vector3(6.5, 7.1, 6.3), 2.75, 180, 3.1],
+		["jabuticabeira-de-dois-bracos", 82.0, -1.05, Vector3(4.9, 6.6, 5.3), 2.7, 0, 2.35],
+		["jabuticabeira-vistosa", 95.4, 6.60, Vector3(7.4, 8.4, 6.9), 2.9, 300, 3.65],
+		["jabuticabeira-jovem", 109.8, -5.24, Vector3(5.6, 7.25, 5.45), 3.75, 270, 2.4],
+		["jabuticabeira-estreita", 119.8, 5.60, Vector3(5.3, 7.2, 5.4), 2.9, 30, 2.5],
+		["jabuticabeira-copa-baixa", 146.0, -5.72, Vector3(7.1, 8.15, 6.2), 4.05, 270, 3.0],
+		["jabuticabeira-copa-irregular", 157.1, 20.4, Vector3(6.9, 8.2, 6.7), 2.8, 180, 3.4],
+		["jabuticabeira-levemente-curva", 169.8, -6.08, Vector3(6.5, 7.5, 5.9), 3.85, 60, 3.3],
+		["ipe-amarelo-ereto", -9.0, 7.50, Vector3(9.3, 8.2, 8.8), 1.8, 0, 4.50],
+		["ipe-amarelo-inclinado", 51.7, 27.15, Vector3(8.0, 8.6, 8.3), 2.6, 30, 3.9],
+		["ipe-amarelo-de-leque", 148.7, 21.80, Vector3(8.1, 8.4, 9.0), 2.7, 30, 4.1],
 	]:
-		var offset := (Layout.half_width(tree.x) + 0.72) * tree.y
-		var site := _surface_position(tree.x, offset)
-		_tree(site, tree.z, int(tree.w), true)
-		var yaw := _facade_yaw(tree.x, tree.y)
-		add_box(site + Vector3.UP * 0.011, Vector3(0.84, 0.026, 1.12), "soil", false, yaw, false)
-		for edge: float in [-1.0, 1.0]:
-			add_part(site, Vector3(edge * 0.43, 0.027, 0.0), Vector3(0.065, 0.048, 1.17), "window_sill", yaw)
-			add_part(site, Vector3(0.0, 0.027, edge * 0.55), Vector3(0.81, 0.048, 0.066), "window_sill", yaw)
+		var station: float = tree[1]
+		var setback: float = tree[2]
+		var side := signf(setback)
+		var offset := side * Layout.half_width(station) + setback
+		var in_walk := absf(setback) <= Layout.SIDEWALK_WIDTH
+		var lean: float = tree[7] if tree.size() > 7 else 0.0
+		var site := _catalog_tree(tree[0], station, offset, tree[3], tree[4], tree[5], tree[6],
+			true, in_walk, lean)
+		if in_walk:
+			_leaf_litter_trees.append(site)
+			_tree_pit(site, station, side)
+
+	# Grove edges belong to the inland gardens and to the nursery behind the start.
+	var distant_sites: Array[Vector3] = []
 	for side: float in [-1.0, 1.0]:
-		for index in 16:
-			var station := _random.randf_range(-13.0, Layout.LENGTH + 14.0)
-			var offset := side * _random.randf_range(13.2, 36.0)
-			_tree(_surface_position(station, offset), _random.randf_range(8.7, 14.2), index % 3, false)
-	for tree: Vector3 in [Vector3(-13, -7, 11), Vector3(-9, 2, 9), Vector3(-12, 5.7, 10),
-			Vector3(162, 8.7, 10), Vector3(168.4, -13.5, 11), Vector3(173, 12.0, 10),
-			Vector3(172, 8.2, 7.0), Vector3(174.5, -8.8, 6.3), Vector3(177, -11.6, 11), Vector3(179, 8.8, 10)]:
-		_tree(_surface_position(tree.x, tree.y), tree.z, int(tree.z) % 3, false)
-	_flowering_ipe(_surface_position(159.8, -4.7))
+		var count := 10 if side < 0.0 else 18
+		var end_station := 66.0 if side < 0.0 else 149.0
+		for index in count:
+			var station := lerpf(-12.0, end_station, float(index) / (count - 1)) + _random.randf_range(-2.1, 2.1)
+			var offset := side * _random.randf_range(21.0, 39.0)
+			var site := _surface_position(station, offset)
+			_distant_tree(_tree_frame(site, _random.randf_range(7.2, 11.3)), index % 3, distant_sites)
+	# The gate opens into a farm lane. Keep the tree line on its inland edge.
+	for tree: Vector4 in [Vector4(188.1, 11.5, 6.7, 0), Vector4(192.8, 15.6, 8.2, 1),
+			Vector4(196.6, 0.6, 6.0, 2), Vector4(200.5, 7.7, 7.3, 0), Vector4(203.0, 17.9, 8.8, 2)]:
+		var site := _surface_position(tree.x, tree.y)
+		_distant_tree(_tree_frame(site, tree.z), int(tree.w), distant_sites)
 	_terminal_banks()
 	for plant: Vector3 in [Vector3(17.8, 1, 0.70), Vector3(18.7, 1, 0.42), Vector3(35.1, 1, 1.0),
-			Vector3(58.5, -1, 0.80), Vector3(65.0, 1, 1.1), Vector3(98.7, 1, 0.95), Vector3(121.1, -1, 1.3)]:
+			Vector3(58.5, -1, 0.80), Vector3(65.0, 1, 1.1), Vector3(98.7, 1, 0.95)]:
 		var site := _surface_position(plant.x, plant.y * (Layout.half_width(plant.x) + 1.65))
 		planter(site, plant.z, plant.x)
-	for yard: Vector2 in [Vector2(66.9, 1.0), Vector2(116.6, 1.0)]:
-		var setback := Layout.half_width(yard.x) + Layout.SIDEWALK_WIDTH + 0.46
-		var site := _surface_position(yard.x, yard.y * setback)
-		var yaw := _facade_yaw(yard.x, yard.y)
-		var frame := Basis(Vector3.UP, yaw)
-		add_part(site, Vector3(0.0, 0.15, 0.0), Vector3(1.83, 0.34, 0.65), "basalt_wall", yaw, true)
-		add_part(site, Vector3(0.0, 0.33, 0.0), Vector3(1.79, 0.055, 0.60), "soil", yaw)
-		for x: float in [-0.58, 0.0, 0.54]:
-			understory(site + frame * Vector3(x, 0.34, -0.014), 0.84 + absf(x) * 0.21, yaw + x, yard.x == 66.9 or x == 0.0)
+	for yard: Vector2 in [Vector2(72.0, 9.6), Vector2(77.7, -10.4)]:
+		var scale := 1.10 if yard.y > 0.0 else 0.81
+		add_instance("bananeira", "folha_bananeira", _surface_position(yard.x, yard.y), Vector3.ONE * scale, yard.x)
 	for bed: Vector3 in [Vector3(10.73, -1, 0.63), Vector3(11.70, -1, 0.54), Vector3(50.74, 1, 0.57),
-			Vector3(61.45, -1, 0.69), Vector3(81.28, -1, 0.57), Vector3(136.60, -1, 0.71)]:
+			Vector3(61.45, -1, 0.69), Vector3(81.28, -1, 0.57)]:
 		var offset := bed.y * (Layout.half_width(bed.x) + 0.80)
 		understory(_surface_position(bed.x, offset), bed.z, bed.x, true)
 
@@ -444,11 +473,10 @@ func climber(frame: Transform3D, path: PackedVector3Array) -> void:
 
 func _terminal_banks() -> void:
 	var bank_patches := [
-		Vector4(160.2, -12.7, 1.1, 4.0), Vector4(165.3, 9.18, 1.35, 6.0),
-		Vector4(170.5, 4.83, 1.41, 7.0), Vector4(167.18, -3.24, 1.03, 5.0),
-		Vector4(174.20, -12.1, 1.91, 6.0), Vector4(151.9, 13.6, 1.9, 5.0),
-		Vector4(167.7, -8.5, 2.33, 10.0), Vector4(172.2, 2.6, 2.1, 8.0),
-		Vector4(177.1, -2.7, 2.84, 11.0), Vector4(176.8, 10.6, 1.84, 7.0),
+		Vector4(99.5, -8.5, 1.4, 7.0), Vector4(112.6, -8.7, 1.15, 6.0),
+		Vector4(124.2, -8.6, 1.75, 13.0), Vector4(132.7, -10.1, 2.40, 11.0),
+		Vector4(151.0, -8.2, 1.25, 8.0), Vector4(159.4, -9.4, 2.1, 14.0),
+		Vector4(173.0, -10.3, 2.15, 9.0), Vector4(183.0, -13.7, 2.2, 9.0),
 		Vector4(-3.3, -9.38, 1.25, 5.0), Vector4(-8.1, 8.87, 1.40, 7.0),
 		Vector4(-12.8, -8.82, 1.73, 6.0),
 	]
@@ -460,6 +488,8 @@ func _terminal_banks() -> void:
 			var shift := Vector2.from_angle(azimuth) * row.z * sqrt((index + 0.35) / row.w)
 			var site := _surface_position(row.x + shift.x, row.y + shift.y)
 			var scale := natural.randf_range(0.65, 1.16)
+			if row.x > 95.0:
+				scale *= lerpf(1.1, 1.82, 1.0 - shift.length() / row.z)
 			if index % 3 == 0:
 				understory(site, scale, azimuth, true)
 			elif index % 4 == 1:
@@ -468,13 +498,25 @@ func _terminal_banks() -> void:
 				add_instance("shrub", "tree_leaves", site + Vector3.UP * scale * 0.38,
 					Vector3(1.18, 0.71, 1.078) * scale, azimuth, false)
 
-
-func _flowering_ipe(site: Vector3) -> void:
-	var yaw := 1.4
-	var scale := Vector3(9.9, 8.3, 9.5)
-	add_instance("ipe_boughs", "ipe_bark", site, scale, yaw)
-	add_instance("ipe_crown", "ipe_flowers", site, scale, yaw)
-	_shade_trees.append(Vector4(site.x, site.y, site.z, scale.y))
+	# Wind-pruned scrub grows in small woody stools along the shoulder. The
+	# taller clumps break the grass line between the three individual trees.
+	for bush: Vector3 in [
+		Vector3(101.5, -8.2, 2.2), Vector3(114.7, -7.8, 1.6), Vector3(119.1, -9.0, 2.75),
+		Vector3(128.8, -8.05, 2.40), Vector3(132.6, -9.15, 2.95), Vector3(139.0, -7.9, 1.62),
+		Vector3(153.5, -8.05, 2.65), Vector3(158.0, -9.0, 2.25), Vector3(162.4, -7.8, 1.55),
+		Vector3(176.6, -10.1, 2.90), Vector3(184.0, -11.8, 2.40),
+		Vector3(186.7, -6.4, 1.91), Vector3(189.9, -3.9, 1.55), Vector3(193.8, 1.7, 2.24),
+		Vector3(196.0, 8.4, 1.98), Vector3(188.4, 9.55, 1.83), Vector3(198.1, 13.9, 2.17),
+	]:
+		var site := _surface_position(bush.x, bush.y)
+		var h := bush.z
+		var turn := bush.x * 1.2
+		add_instance("distant_bark_%d" % (int(bush.x) % 3), "tree_bark", site, Vector3.ONE * h, turn, false)
+		for shoot in 4:
+			var angle := turn + shoot * 2.40
+			var center := site + Vector3(cos(angle) * 0.23, 0.52 + 0.10 * (shoot % 3), sin(angle) * 0.23) * h
+			var mass := Vector3(0.72 + 0.11 * sin(angle), 0.59, 0.67) * h
+			add_instance("shrub", "tree_leaves", center, mass, angle, false)
 
 
 func _verge_detail() -> void:
@@ -485,12 +527,14 @@ func _verge_detail() -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	material.roughness = 1.0
-	for sector in 5:
+	for sector in ceili(Layout.LENGTH / 32.0):
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		surface.set_material(material)
 		for group in 33:
 			var station := sector * 32.0 + random.randf_range(0.3, 31.7)
+			if station >= Layout.LENGTH:
+				continue
 			var side := -1.0 if group % 2 == 0 else 1.0
 			var offset := side * (Layout.paving_edge(station) + random.randf_range(0.15, 0.96))
 			var group_site := _surface_position(station, offset)
@@ -521,7 +565,7 @@ func _verge_detail() -> void:
 				_ground_triangle(surface, site - wide, site + wide, knuckle + wide * 0.49, tint.darkened(0.12))
 				_ground_triangle(surface, site - wide, knuckle + wide * 0.49, knuckle - wide * 0.49, tint.darkened(0.08))
 				_ground_triangle(surface, knuckle - wide * 0.49, knuckle + wide * 0.49, tip, tint)
-		for tree: Vector4 in _shade_trees:
+		for tree: Vector3 in _leaf_litter_trees:
 			var coordinates := Layout.coordinates(Vector2(tree.x, tree.z))
 			if floori(coordinates.y / 32.0) != sector:
 				continue
@@ -549,8 +593,8 @@ func _terminal_grass(material: Material) -> void:
 	surface.set_material(material)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 67741
-	for bed: Vector4 in [Vector4(166.8, -6.8, 5.5, 2.1), Vector4(175.0, 3.3, 4.4, 3.25),
-			Vector4(168.2, 9.9, 4.6, 2.8), Vector4(-9.9, 6.6, 3.8, 2.7), Vector4(-13.2, -6.1, 4.5, 2.5)]:
+	for bed: Vector4 in [Vector4(114.8, -11.8, 5.5, 2.1), Vector4(145.0, -14.3, 4.4, 3.25),
+			Vector4(168.2, -10.9, 4.6, 2.8), Vector4(-9.9, 6.6, 3.8, 2.7), Vector4(-13.2, -6.1, 4.5, 2.5)]:
 		for group in 49:
 			var spread := sqrt(rng.randf()) * Vector2.from_angle(rng.randf_range(0.0, TAU))
 			var site := _surface_position(bed.x + spread.x * bed.z, bed.y + spread.y * bed.w)
@@ -577,11 +621,16 @@ func _ground_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, 
 		surface.add_vertex(point)
 
 
-func planter(site: Vector3, size: float, yaw: float) -> void:
-	add_collision(site + Vector3.UP * size * 0.23, Vector3(0.55, 0.44, 0.55) * size, yaw)
-	add_instance("planter", "planter", site + Vector3.UP * size * 0.23, Vector3(0.64, 0.44, 0.64) * size, yaw)
-	add_instance("planter", "soil", site + Vector3.UP * size * 0.43, Vector3(0.55, 0.05, 0.55) * size, yaw, false)
-	understory(site + Vector3.UP * size * 0.43, size, yaw, true)
+func planter(site: Vector3, size: float, yaw: float, broadleaf := false) -> void:
+	var center := site + Vector3.UP * size * 0.312
+	add_collision(center, Vector3(0.58, 0.64, 0.58) * size, yaw)
+	add_instance("planter", "planter", center, Vector3(0.85, 0.64, 0.85) * size, yaw)
+	var rim := site + Vector3.UP * size * 0.573
+	add_instance("planter", "soil", rim, Vector3(0.70, 0.032, 0.70) * size, yaw, false)
+	if broadleaf:
+		xanadu(rim, size * 0.88, yaw)
+	else:
+		understory(rim, size * 0.82, yaw, true)
 
 
 func _surface_position(station: float, offset: float) -> Vector3:
@@ -612,27 +661,154 @@ func add_parked_collision(frame: Transform3D, bounds: AABB) -> void:
 	_colliders.set_meta("parked_vehicle_shapes", indices)
 
 
-func _tree(site: Vector3, size: float, species: int, solid: bool) -> void:
+func _tree_pit(site: Vector3, station: float, side: float) -> void:
+	var basis := Basis(Vector3.UP, _facade_yaw(station, side))
+	var offset := Layout.coordinates(Vector2(site.x, site.z)).x
+	var uphill := _surface_position(station + 0.42, offset)
+	var downhill := _surface_position(station - 0.42, offset)
+	var along := (uphill - downhill).normalized() * -side
+	var up := basis.z.cross(along).normalized()
+	var frame := Transform3D(Basis(along, up, basis.z), site)
+	add_transformed_instance("box", "soil",
+		frame * Transform3D(Basis.from_scale(Vector3(0.84, 0.019, 1.10)), Vector3.UP * 0.012), false)
+	for edge: float in [-1.0, 1.0]:
+		add_transformed_instance("box", "basalt_wall",
+			frame * Transform3D(Basis.from_scale(Vector3(0.065, 0.038, 1.16)), Vector3(edge * 0.43, 0.018, 0.0)))
+		add_transformed_instance("box", "basalt_wall",
+			frame * Transform3D(Basis.from_scale(Vector3(0.81, 0.038, 0.065)), Vector3(0.0, 0.018, edge * 0.55)))
+
+
+func _tree_frame(site: Vector3, size: float) -> Transform3D:
 	var turn := _random.randf_range(0.0, TAU)
 	var scale := Vector3(_random.randf_range(0.86, 1.13), 1.0, _random.randf_range(0.85, 1.08)) * size
-	var trunk := "bark_%d" if solid else "distant_bark_%d"
-	add_instance(trunk % species, "tree_bark", site, scale, turn, solid)
-	var canopy := "crown_%d" if solid else "distant_crown_%d"
-	add_instance(canopy % species, "tree_leaves", site, scale, turn, solid)
+	return Transform3D(Basis(Vector3.UP, turn).scaled_local(scale), site)
+
+
+func _distant_tree(frame: Transform3D, species: int, planted: Array[Vector3]) -> void:
+	var bark_key := "distant_bark_%d" % species
+	var crown_key := "distant_crown_%d" % species
+	var bounds := meshes[bark_key].get_aabb().merge(meshes[crown_key].get_aabb())
+	var parts := TreeClearance.mesh_bounds(meshes[bark_key])
+	parts.append_array(TreeClearance.mesh_bounds(meshes[crown_key], 6))
+	var site := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z))
+	# Search behind the frontage at the original scale. Moving along the row
+	# or farther from the road keeps the lookout and nursery approaches open.
+	for distance in range(0, 25, 2):
+		var bearings := 1 if distance == 0 else 9
+		for bearing in bearings:
+			var direction := Vector2.from_angle(-PI * 0.5 + bearing * PI / 8.0)
+			var offset := site.x + signf(site.x) * direction.x * distance
+			var station := site.y + direction.y * distance
+			if absf(offset) > Landscape.LATERAL_EDGE or station < Landscape.SOUTH_EDGE or station > Landscape.NORTH_EDGE:
+				continue
+			if distance > 0:
+				frame.origin = _surface_position(station, offset)
+			if planted.any(func(other: Vector3) -> bool: return frame.origin.distance_squared_to(other) < 3.24):
+				continue
+			if tree_clearance.fits(frame, bounds, parts):
+				add_transformed_instance(bark_key, "tree_bark", frame, false)
+				add_transformed_instance(crown_key, "tree_leaves", frame, false)
+				planted.append(frame.origin)
+				return
+	push_error("No planting site for background tree at " + str(site))
+
+
+# Small windows between lower branches let the silhouette of each fork show
+# against the water. Trim whole sprays, preserving the leaves at the crown rim.
+func _coastal_crown(source: ArrayMesh, base: float) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for start in range(0, indices.size(), TreeClearance.SPRAY_INDICES):
+		var center := (vertices[indices[start]] + vertices[indices[start + 2]]
+			+ vertices[indices[start + 5]] + vertices[indices[start + 8]]) * 0.25
+		var height := (center.y - base) / (1.0 - base)
+		var drift := 0.022 * sin(center.z * 9.0)
+		var first := Vector2((center.x + 0.12 + drift) / 0.096, (height - 0.20) / 0.24)
+		var second := Vector2((center.x - 0.115 - drift) / 0.078, (height - 0.32) / 0.18)
+		if first.length_squared() > 1.0 and second.length_squared() > 1.0:
+			keep.append_array(indices.slice(start, start + TreeClearance.SPRAY_INDICES))
+	arrays[Mesh.ARRAY_INDEX] = keep
+	var crown := ArrayMesh.new()
+	crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	crown.surface_set_material(0, source.surface_get_material(0))
+	return crown
+
+
+func _catalog_tree(id: String, station: float, offset: float, span: Vector3, crown_bottom: float,
+		heading: float, facade_reach: float, shadows: bool, solid: bool, lean := 0.0) -> Vector3:
+	var site := _surface_position(station, offset)
+	var right := Layout.right(station) * signf(offset)
+	var outward := Vector3(right.x, 0, right.y)
+	var frame := Transform3D(Basis(outward, Vector3.UP - outward * lean, outward.cross(Vector3.UP)).scaled(Vector3.ONE * span.y), site)
+	var tree := (load(TREE_LIBRARY + id + ".scn") as PackedScene).instantiate()
+	var trunk := tree.get_node("Tronco") as MeshInstance3D
+	var canopy := tree.get_node("Copa") as MeshInstance3D
+	var fruit := tree.get_node_or_null("Jabuticabas") as MeshInstance3D
+	var form := PlantedTreeMesh.new(canopy.mesh, span, crown_bottom, heading, facade_reach)
+	var sprays := form.bake_sprays(canopy.mesh)
+	if offset < 0 and station > 100.0:
+		sprays = _coastal_crown(sprays, crown_bottom / span.y)
+	canopy.mesh = tree_clearance.trim_sprays(sprays, frame)
+	var light := CanopyLight.new(canopy.mesh, frame.basis, Layout.SUN_DIRECTION)
+	trunk.mesh = light.apply(form.bake(trunk.mesh))
+	canopy.mesh = light.apply(canopy.mesh)
+	if fruit != null:
+		fruit.mesh = form.bake(fruit.mesh)
+	var bark_finish := "ipe_catalog_bark" if id.begins_with("ipe-") else "jabuticabeira_catalog_bark"
+	var leaf_finish := "ipe_catalog_leaves" if id.begins_with("ipe-") else "jabuticabeira_catalog_leaves"
+	if not _catalog_plant_finishes.has(leaf_finish):
+		materials[bark_finish] = StandardMaterial3D.new()
+		var bark := trunk.material_override.duplicate() as ShaderMaterial
+		bark.set_shader_parameter("has_canopy_light", true)
+		_catalog_plant_finishes[bark_finish] = bark
+		materials[leaf_finish] = StandardMaterial3D.new()
+		var finish := canopy.material_override.duplicate() as ShaderMaterial
+		finish.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
+		finish.set_shader_parameter("has_canopy_light", true)
+		_catalog_plant_finishes[leaf_finish] = finish
+	var bark_key := "bark_" + id.replace("-", "_")
+	var crown_key := "crown_" + id.replace("-", "_")
+	meshes[bark_key] = trunk.mesh
+	meshes[crown_key] = canopy.mesh
+	add_transformed_instance(bark_key, bark_finish, frame, shadows)
+	add_transformed_instance(crown_key, leaf_finish, frame, shadows)
+	if fruit != null:
+		var fruit_key := "fruit_" + id.replace("-", "_")
+		meshes[fruit_key] = fruit.mesh
+		materials["jabuticaba_fruit"] = fruit.material_override
+		add_transformed_instance(fruit_key, "jabuticaba_fruit", frame, false)
+
+	if shadows:
+		for lobe: Vector4 in tree.get_meta("canopy_shade"):
+			var local := Vector3(lobe.x, lobe.y, lobe.z)
+			var center := frame * form.point(local)
+			var spread := form.shade_radius(local, lobe.w) * span.y
+			_canopy_shadows.append(Vector4(center.x, center.y, center.z, spread))
 	if solid:
-		_shade_trees.append(Vector4(site.x, site.y, site.z, size))
-		add_collision(site + Vector3.UP * 0.88, Vector3(size * 0.038, 1.84, size * 0.038))
+		var radius: float = tree.get_meta("trunk_radius")
+		var width := span.y * radius * 1.75
+		var depth := width * form.depth_scale
+		var yaw := frame.basis.orthonormalized().get_euler().y
+		add_collision(site + (Vector3.UP - outward * lean) * 0.88, Vector3(width, 1.84, depth), yaw)
+		if lean > 0.0:
+			var collider := _colliders.get_child(-1) as CollisionShape3D
+			collider.basis = Basis(Quaternion(Vector3.UP, frame.basis.y.normalized())) * collider.basis
+	tree.free()
+	return frame.origin
 
 
 func _utilities() -> void:
 	var previous := Vector3.INF
-	for station: float in [4.8, 29.8, 50.4, 73.8, 98.8, 124.2, 150.1]:
-		var site := _edge(station, -Layout.half_width(station) - 0.51, 0.11)
+	for station: float in [4.8, 28.5, 53.0, 80.0, 108.0, 139.0, 171.0]:
+		var side := -1.0 if station < 95.0 else 1.0
+		var site := _edge(station, side * (Layout.half_width(station) + 0.58), 0.11)
 		var height := 7.65 + 0.32 * sin(station * 0.19)
 		var cap := site + Vector3.UP * (height - 0.39)
-		var timber := is_equal_approx(station, 29.8) or is_equal_approx(station, 98.8) or is_equal_approx(station, 150.1)
+		var timber := is_equal_approx(station, 28.5) or is_equal_approx(station, 80.0)
 		var finish := "utility_timber" if timber else "armature"
-		add_instance("pole", finish, site + Vector3.UP * (height * 0.5), Vector3(0.19, height, 0.18), PI * 0.25)
+		add_instance("pole", finish, site + Vector3.UP * (height * 0.5), Vector3(0.12, height, 0.12), PI * 0.25)
 		add_instance("tank", "window_sill", site + Vector3.UP * 0.095, Vector3(0.26, 0.20, 0.25), 0.0)
 		add_collision(site + Vector3.UP, Vector3(0.26, 2.2, 0.26))
 		var crossbar := Vector3(Layout.right(station).x, 0.0, Layout.right(station).y)
@@ -647,14 +823,16 @@ func _utilities() -> void:
 		if timber and station < 120.0:
 			_transformer(cap, crossbar, rotation_for_cross(station))
 		var arm := cap - Vector3.UP * 1.67
-		var light := arm + crossbar * 1.32 + Vector3.UP * 0.27
+		var light := arm - side * crossbar * 1.32 + Vector3.UP * 0.27
 		beam(arm, light, 0.033, "zinc")
-		add_box(light + crossbar * 0.10, Vector3(0.46, 0.12, 0.20), "zinc", false, rotation_for_cross(station))
-		var emitter := light + crossbar * 0.10 - Vector3.UP * 0.061
+		add_box(light - side * crossbar * 0.10, Vector3(0.46, 0.12, 0.20), "zinc", false, rotation_for_cross(station))
+		var emitter := light - side * crossbar * 0.10 - Vector3.UP * 0.061
 		add_box(emitter, Vector3(0.39, 0.028, 0.16), "amber_light", false, rotation_for_cross(station), false)
 		add_lamp(emitter - Vector3.UP * 0.11, 5.2, 0.85, 1.33)
-		for side: float in [-1.0, 1.0]:
-			var connection := _edge(station - 1.7, side * (Layout.half_width(station) + 2.76), 4.82)
+		for frontage: float in [-1.0, 1.0]:
+			if station >= 95.0 and frontage < 0.0:
+				continue
+			var connection := _edge(station - 1.7, frontage * (Layout.half_width(station) + 2.76), 4.82)
 			_span(cap + Vector3.UP * 0.17, connection, 0.26)
 
 

@@ -7,6 +7,7 @@ uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D road_finishes : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D road_finishes_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D mosaic_stones : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D woodland_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool has_road_finishes = false;
 uniform sampler2D surface_bake : filter_linear_mipmap, repeat_disable;
@@ -83,7 +84,9 @@ void fragment() {
 	float station_aa = clamp(fwidth(station) * 0.5, 0.003, 0.33);
 	float curb_aa = clamp(fwidth(from_curb) * 0.5, 0.003, 0.20);
 	vec2 sample_uv = (surface_kind == 3 ? world_position.xz : UV) * texture_scale;
-	vec3 texel = texture(albedo_map, sample_uv).rgb;
+	// Prefilter aggregate finer than the tire tread to keep it steady in motion.
+	float grain_bias = surface_kind == 0 ? 1.65 : 0.0;
+	vec3 texel = texture(albedo_map, sample_uv, grain_bias).rgb;
 	// RGB are sun coverage, contact occlusion and broad-scale surface wear.
 	vec4 baked = texture(surface_bake, bake_uv);
 	if (surface_kind == 3 && (any(lessThan(bake_uv, vec2(0.0))) || any(greaterThan(bake_uv, vec2(1.0))))) {
@@ -95,8 +98,8 @@ void fragment() {
 	float ao = 1.0 - baked.g * 0.53;
 	float normal_depth = 0.53;
 	vec3 normal_sample = vec3(0.5, 0.5, 1.0);
-	if (material_detail) {
-		normal_sample = texture(normal_texture, sample_uv).rgb;
+	if (material_detail && surface_kind != 6) {
+		normal_sample = texture(normal_texture, sample_uv, grain_bias).rgb;
 	}
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.23;
@@ -108,22 +111,29 @@ void fragment() {
 			vec2 condition_uv = (UV - road_condition_bounds.xy) / road_condition_bounds.zw;
 			road = texture(road_condition, condition_uv);
 		}
-		float standing_water = smoothstep(0.56, 0.91, road.r);
-		float damp = smoothstep(0.26, 0.58, road.r);
+		float drainage = smoothstep(-1.15, -0.19, from_curb);
+		float standing_water = smoothstep(0.60, 0.94, road.r) * drainage;
+		float damp = smoothstep(0.32, 0.78, road.r) * mix(0.25, 1.0, drainage);
+		// Resolve the binder and embedded aggregate at separate scales. At car
+		// height only a fraction of the loose stone should read as bright flecks.
+		vec3 binder_field = texture(albedo_map, sample_uv, 4.1).rgb;
+		texel = mix(binder_field, texel, 0.48);
 		float binder = clamp(dot(texel, vec3(0.29, 0.58, 0.13)), 0.05, 0.85);
-		vec3 bitumen = mix(texel, vec3(binder), 0.39);
+		vec3 bitumen = mix(texel, vec3(binder), 0.91);
 		float track_x = abs(abs(across - sign(across) * 1.67 - 0.17 * sin(station * 0.09)) - 0.81);
 		float polished = (1.0 - smoothstep(0.09, 0.41 + wear * 0.13, track_x))
-			* smoothstep(12.0, 21.0, station) * (1.0 - smoothstep(132.0, 150.0, station));
+			* smoothstep(12.0, 21.0, station) * (1.0 - smoothstep(165.0, 182.0, station));
 		float large_wear = wear * 0.75 + (0.5 + 0.5 * cos(station * 0.38 + across * 0.67)) * 0.25;
 		float aged = smoothstep(0.31, 0.68, large_wear) * (1.0 - polished * 0.32);
+		float upper_street = smoothstep(89.0, 142.0, station);
 		float sealed = smoothstep(0.02, 0.86, road.g);
 		base = mix(base, bitumen * (0.82 + 0.26 * large_wear) + vec3(0.009, 0.012, 0.015), 0.80);
 		if (has_road_finishes) {
 			vec2 old_scale = vec2(0.42, 0.51);
 			vec2 old_surface = UV * old_scale + vec2(0.19);
 			vec3 old_stone = road_material(road_finishes, old_surface, vec2(1.0, 0.0), road_dx * old_scale, road_dy * old_scale);
-			base = mix(base, old_stone * vec3(0.74, 0.76, 0.78), aged * 0.63);
+			float old_gray = dot(old_stone, vec3(0.26, 0.61, 0.13));
+			base = mix(base, mix(old_stone, vec3(old_gray), 0.57) * 0.78, aged * 0.40 + upper_street * 0.16);
 		}
 		// The green channel marks the individual resurfaced patches. The atlas
 		// uses explicit gradients, including along the boundaries of this mask.
@@ -143,6 +153,15 @@ void fragment() {
 			base = mix(base, patch, sealed * 0.92);
 		}
 		float tar_vein = smoothstep(0.08, 0.71, road.b);
+		// Isolate the light granite from the surrounding binder. The albedo
+		// and its coarse mip share the same footprint when viewed down the street.
+		float stone_field = dot(textureGrad(albedo_map, sample_uv, road_dx * texture_scale * 5.0,
+			road_dy * texture_scale * 5.0).rgb, vec3(0.29, 0.58, 0.13));
+		float mineral = clamp((binder - stone_field) / max(stone_field, 0.09), -0.52, 0.88);
+		base *= 1.0 + mineral * mix(0.25 - 0.08 * upper_street, 0.12, sealed) * (1.0 - standing_water);
+		base *= mix(vec3(0.97, 0.98, 1.015), vec3(1.04, 0.99, 0.92), upper_street);
+		float dust = upper_street * (0.10 + gutter * 0.34) * (1.0 - polished * 0.74) * (0.54 + 0.46 * wear);
+		base = mix(base, base * vec3(1.045, 1.014, 0.95) + vec3(0.048, 0.043, 0.030), dust);
 		base = mix(base, base * 0.30 + vec3(0.012, 0.013, 0.016), tar_vein * 0.74);
 		base *= 1.0 - polished * 0.085;
 		base *= 1.0 - 0.15 * damp - 0.16 * standing_water;
@@ -155,7 +174,7 @@ void fragment() {
 		ROUGHNESS = clamp(0.91 - damp * 0.42 - standing_water * 0.48 - polished * 0.10
 			- sealed * 0.10 - tar_vein * 0.18 + road.a * 0.11, 0.13, 0.98);
 		SPECULAR = 0.18 + polished * 0.065 + tar_vein * 0.12 + damp * 0.26;
-		normal_depth = (0.41 - 0.16 * damp - polished * 0.10) * (1.0 - 0.85 * standing_water);
+		normal_depth = (0.25 - 0.095 * damp - polished * 0.07) * (1.0 - 0.85 * standing_water);
 		float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float grazing = 1.0 - facing;
 		float fresnel = 0.024 + 0.976 * grazing * grazing * grazing * grazing * grazing;
@@ -187,14 +206,19 @@ void fragment() {
 		}
 		EMISSION = reflected * (reflected_amount * sky_visibility);
 
-		float dash = line(across, 0.060, across_aa) * line(mod(station - 1.3, 7.4) - 3.7, 1.28, station_aa);
-		dash *= smoothstep(18.0, 21.0, station) * (1.0 - smoothstep(130.0, 132.0, station));
-		float crossing = line(station - 32.2, 1.65, station_aa) * line(mod(across + 0.3, 0.91) - 0.455, 0.23, across_aa);
+		float dash = line(across, 0.067, across_aa) * line(mod(station - 1.3, 7.4) - 3.7, 1.28, station_aa);
+		dash *= smoothstep(9.0, 12.0, station) * (1.0 - smoothstep(180.0, 183.0, station));
+		dash *= smoothstep(1.95, 2.07, abs(station - 32.2));
+		float bar = mod(across + 0.3, 0.91) - 0.455;
+		float crossing = line(station - 32.2, 1.62, station_aa) * line(bar, 0.24, across_aa);
 		crossing *= smoothstep(0.19, 0.26, -from_curb);
-		float chips = smoothstep(0.19, 0.42, binder * 0.70 + wear * 0.30);
-		float abrasion = mix(0.92, chips, 1.0 - smoothstep(0.06, 0.26, station_aa)) * (1.0 - road.b * 0.75);
-		float paint = abrasion * (0.79 + 0.18 * wear) * (1.0 - 0.32 * standing_water);
-		base = mix(base, vec3(0.83, 0.59, 0.13), paint * dash * (1.0 - crossing));
+		float wheel_erosion = polished * smoothstep(0.31, 0.65, large_wear + 0.13 * sin(station * 3.0 + across));
+		float edge_wear = smoothstep(0.17, 0.245, abs(bar)) * crossing + smoothstep(0.041, 0.068, abs(across)) * dash;
+		float chips = smoothstep(-0.40, 0.16, mineral + 0.22 - 0.54 * wheel_erosion - 0.12 * edge_wear);
+		float abrasion = mix(0.12 + chips * 0.88, 0.98 - 0.42 * wheel_erosion, smoothstep(0.04, 0.16, station_aa));
+		float paint = abrasion * (0.90 + 0.07 * wear) * (1.0 - road.b * 0.72) * (1.0 - 0.28 * standing_water);
+		float stripe_coverage = paint * mix(0.85, 1.0, smoothstep(0.23, 0.64, large_wear));
+		base = mix(base, vec3(0.84, 0.435, 0.078), stripe_coverage * dash);
 		// Four worn corner marks in the parking bay at the lower square.
 		vec2 bay = abs(vec2(across - 4.86, station - 5.4));
 		float side = line(bay.x - 1.08, 0.036, across_aa) * smoothstep(1.86, 1.92, bay.y)
@@ -202,7 +226,7 @@ void fragment() {
 		float end = line(bay.y - 2.48, 0.036, station_aa) * smoothstep(0.57, 0.64, bay.x)
 			* (1.0 - smoothstep(1.08, 1.13, bay.x));
 		float white_paint = max(crossing, max(side, end) * 0.76);
-		base = mix(base, vec3(0.81, 0.79, 0.72), paint * white_paint);
+		base = mix(base, vec3(0.84, 0.83, 0.78), paint * white_paint);
 		ROUGHNESS = mix(ROUGHNESS, 0.69, max(dash, white_paint) * paint);
 	} else if (surface_kind == 1) {
 		float stagger = station + sign(across) * 0.69;
@@ -254,34 +278,15 @@ void fragment() {
 		base *= 0.94 + 0.20 * wear;
 		ao -= 0.07;
 	} else {
-		// Evaluate the mosaic on each stone. The warped courses break up the
-		// edge of the pattern and keep mortar in both colours of stone.
-		float row = floor(station / 0.092);
-		float lateral = (from_curb + 0.017 * sin(row * 2.37)) / 0.103;
-		lateral += 0.51 * mod(row, 2.0) + 0.15 * cos(row * 1.46);
-		vec2 cell = vec2(lateral, station / 0.092);
-		vec2 index = floor(cell);
-		vec2 clast = abs(fract(cell) - 0.5);
-		float random_stone = fract(sin(dot(index, vec2(20.81, 13.54))) * 43758.541);
-		float shape = max(clast.x * (0.96 + random_stone * 0.055), clast.y);
-		float footprint = min(max(curb_aa / 0.103, station_aa / 0.092), 0.6);
-		float coarse = smoothstep(0.18, 0.65, footprint);
-		float stone = 1.0 - smoothstep(0.41 - footprint * 0.32, 0.49 + footprint * 0.28, shape);
-		float wave_station = mix((row + 0.5) * 0.092, station, coarse);
-		float wave_curb = mix(from_curb - (fract(lateral) - 0.5) * 0.103, from_curb, coarse);
-		float chain = abs(mod(wave_station + sign(across) * 0.42, 1.88) - 0.94);
-		float medallion = abs(wave_curb - 1.02) + chain * 0.66;
-		float band = line(medallion - 0.37, 0.048, max(curb_aa, 0.031) + 0.017 * coarse);
-		float border = line(wave_curb - 0.40, 0.046, max(curb_aa, 0.025))
-			+ line(wave_curb - 1.65, 0.050, max(curb_aa, 0.025));
-		float dark_mix = clamp(band * 0.90 + border, 0.0, 1.0);
-		vec3 pale = vec3(0.50, 0.48, 0.40) * (0.82 + 0.30 * texel.r);
-		vec3 dark = vec3(0.155, 0.171, 0.169) * (0.76 + 0.36 * texel.r);
-		vec3 mineral = mix(pale, dark, dark_mix) * mix(0.84 + 0.22 * random_stone, 1.0, coarse);
-		vec3 mortar = vec3(0.296, 0.277, 0.237) * (0.79 + wear * 0.29);
-		base = mix(mortar, mineral, mix(stone, 0.89, coarse)) * (0.81 + wear * 0.24);
-		ao *= mix(0.81 + 0.19 * stone, 1.0, coarse);
-		ROUGHNESS = 0.81 - wear * 0.14;
+		vec2 courses = vec2(from_curb / 1.92, (station + sign(across) * 0.42) / 3.76);
+		vec3 stones = texture(mosaic_stones, courses).rgb;
+		vec3 limestone = vec3(0.59, 0.57, 0.50);
+		vec3 basalt = vec3(0.098, 0.110, 0.107);
+		float patina = 0.84 + wear * 0.18 + dot(texel, vec3(0.07, 0.10, 0.035));
+		base = mix(basalt, limestone, stones.r) * patina;
+		normal_sample = vec3(0.5 + (stones.g - 0.5) * sign(across), stones.b, 1.0);
+		normal_depth = 0.75;
+		ROUGHNESS = 0.79 + stones.r * 0.09 - wear * 0.11;
 
 	}
 

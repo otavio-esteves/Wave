@@ -75,7 +75,10 @@ func _slope(crest: Vector3, angle: float, profile: Vector2, phase: float) -> Vec
 	var fold := (1.0 - absf(profile.y)) * (0.075 * sin(angle * 9.0 - phase)
 		+ 0.029 * sin(angle * 17.0) + 0.013 * sin(angle * 31.0 + profile.x * 9.0))
 	var distance := profile.x + fold
-	return Vector3(crest.x * distance, crest.y * profile.y + crest.y * fold, crest.z * distance)
+	# Submerge every band on the water side, including the low near slopes.
+	var coastal_sector := Vector2.from_angle(angle).dot(Vector2(-0.39, -0.921))
+	var sea_basin := 60.0 * smoothstep(-0.30, 0.56, coastal_sector)
+	return Vector3(crest.x * distance, crest.y * (profile.y + fold) - sea_basin, crest.z * distance)
 
 
 func _tone(angle: float, profile: Vector2, radius: float, height: float, phase: float) -> Color:

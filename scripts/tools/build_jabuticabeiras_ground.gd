@@ -11,19 +11,20 @@ const GRASS = preload("res://assets/textures/jabuticabeiras/grama-do-largo.png")
 const WOODLAND = preload("res://assets/textures/figueiras/mata-da-serra.png")
 const PAVERS = preload("res://assets/textures/neighborhood/pavers-albedo.res")
 const BASALT = preload("res://assets/textures/jabuticabeiras/basalto-assentado.png")
-const SKY = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
+const SKY = preload("res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png")
 
 # Each pair is the station and half-width of a driveway apron. The crossing
 # has lowered curbs on both sides in the same physical and rendered mesh.
 const LEFT_APRONS: Array[Vector2] = [Vector2(17.7, 1.36), Vector2(24.4, 1.68), Vector2(32.2, 1.55),
-	Vector2(44.2, 1.52), Vector2(56.3, 1.31), Vector2(70.3, 1.62), Vector2(90.9, 1.76),
-	Vector2(102.3, 1.44), Vector2(114.0, 1.76), Vector2(130.6, 1.56), Vector2(143.2, 1.76)]
+	Vector2(44.2, 1.52), Vector2(56.3, 1.31), Vector2(70.3, 1.62), Vector2(90.9, 1.76)]
 const RIGHT_APRONS: Array[Vector2] = [Vector2(21.7, 1.70), Vector2(32.2, 1.55), Vector2(40.25, 1.57),
-	Vector2(54.7, 1.62), Vector2(76.4, 1.49), Vector2(87.4, 1.48), Vector2(103.1, 1.53),
-	Vector2(126.4, 1.58), Vector2(141.2, 1.58)]
+	Vector2(65.3, 1.62), Vector2(87.4, 1.48), Vector2(108.4, 1.53),
+	Vector2(135.0, 1.58), Vector2(151.3, 1.42), Vector2(169.1, 1.44)]
 const BANDS := [3, 3, 3, 4, 1, 2, 2, 0, 0, 0, 0, 2, 2, 1, 4, 3, 3, 3]
 const SECTOR_LENGTH := 32.0
 const ROW_STEP := 1.0
+
+static var _sample_rows: Dictionary[int, PackedVector2Array] = {}
 
 var _surfaces: Dictionary[int, SurfaceTool] = {}
 var _finishes: Array[ShaderMaterial] = []
@@ -32,13 +33,13 @@ var _support := PackedVector3Array()
 
 func build(parent: Node3D) -> void:
 	_finishes.assign([
-		_finish("Asfalto", ASPHALT, RoadSurface.relief_for(ASPHALT, 1.64), Color("cbc8c2"), 0.32, 0),
+		_finish("Asfalto", ASPHALT, RoadSurface.relief_for(ASPHALT, 1.64), Color("cbc8c2"), 0.235, 0),
 		_finish("Calcada", CONCRETE, CONCRETE_NORMAL, Color("a99f8e"), 0.61, 1),
 		_finish("MeioFio", CONCRETE, CONCRETE_NORMAL, Color("948d80"), 0.70, 2),
 		_finish("Terreno", GRASS, RoadSurface.relief_for(GRASS, 1.05, 512), Color("c0c4aa"), 0.54, 3),
 		_finish("Acessos", PAVERS, CONCRETE_NORMAL, Color("aba194"), 0.36, 4),
 		_finish("Basalto", BASALT, CONCRETE_NORMAL, Color("cbc2ac"), 0.63, 5),
-		_finish("PedraPortuguesa", BASALT, CONCRETE_NORMAL, Color("c6c0ad"), 0.72, 6),
+		_finish("PedraPortuguesa", CONCRETE, CONCRETE_NORMAL, Color.WHITE, 0.82, 6),
 	])
 	var road_normal := RoadSurface.relief_for(ROAD_FINISHES, 1.37)
 	for kind: int in [0, 1, 2]:
@@ -46,6 +47,7 @@ func build(parent: Node3D) -> void:
 		_finishes[kind].set_shader_parameter("road_finishes_normal", road_normal)
 		_finishes[kind].set_shader_parameter("has_road_finishes", true)
 	_finishes[3].set_shader_parameter("woodland_map", WOODLAND)
+	_finishes[6].set_shader_parameter("mosaic_stones", RoadSurface.mosaic_stones())
 	var station := -24.0
 	var row := _section(station)
 	while station < Layout.LENGTH + 24.0:
@@ -99,21 +101,37 @@ func _finish(label: String, albedo: Texture2D, normal: Texture2D, tint: Color, s
 func _finish_at(band: int, station: float) -> int:
 	if station < 0.0 or station >= Layout.LENGTH:
 		return 3
-	if band in [7, 10] and (station < 10.0 or station >= 146.0 or (station >= 11.0 and station < 34.0)):
+	if band == 3 and station >= 95.0:
+		return 3
+	if band in [7, 10] and (station < 10.0 or station >= Layout.LENGTH - 9.0 or (station >= 11.0 and station < 34.0)):
 		return 5
-	if band in [4, 13] and ((station >= 10.0 and station < 38.0) or (station >= 49.0 and station < 64.0) or station >= 143.0):
+	if band in [4, 13] and ((station >= 10.0 and station < 38.0) or (station >= 49.0 and station < 64.0) or station >= Layout.LENGTH - 11.0):
 		return 6
 	if band == 3 and (station < 9.0 or (station >= 22.0 and station < 31.0)
-			or (station >= 50.0 and station < 63.0) or (station >= 109.0 and station < 116.0)):
+			or (station >= 50.0 and station < 63.0)):
 		return 5
 	if band == 14 and ((station >= 11.0 and station < 21.0) or (station >= 88.0 and station < 100.0)
-			or (station >= 124.0 and station < 134.0) or station >= 146.0):
+			or (station >= 124.0 and station < 134.0) or station >= Layout.LENGTH - 9.0):
 		return 5
 	return BANDS[band]
 
 
 static func surface_lift(station: float, offset: float) -> float:
-	var section := _section(station)
+	# Both driving lanes have the same cross-section between the gutters.
+	var w := Layout.half_width(station)
+	var edge := absf(offset)
+	if edge <= w:
+		var fade := smoothstep(-6.0, 0.0, station) * (1.0 - smoothstep(Layout.LENGTH, Layout.LENGTH + 6.0, station))
+		return -0.014 * fade * minf(edge / (w - 0.29), (w - edge) / 0.29)
+	# Interpolate the same metre-spaced rows as the rendered and collision mesh.
+	var row := floori(station)
+	return lerpf(_row_lift(row, offset), _row_lift(row + 1, offset), station - row)
+
+
+static func _row_lift(row: int, offset: float) -> float:
+	if not _sample_rows.has(row):
+		_sample_rows[row] = _section(float(row))
+	var section: PackedVector2Array = _sample_rows[row]
 	for index in range(1, section.size()):
 		var near := section[index - 1]
 		var far := section[index]
@@ -132,8 +150,10 @@ static func _section(station: float) -> PackedVector2Array:
 	var verge := 0.34 + 0.28 * sin(station * 0.13)
 	var west_hill := 2.2 + 1.43 * sin(station * 0.054 - 0.8)
 	var east_hill := 2.0 + 1.23 * cos(station * 0.057 + 1.2)
+	var coast := smoothstep(95.0, 110.0, station)
 	return PackedVector2Array([
-		Vector2(-49.0, west_hill + 2.3), Vector2(-25.5, west_hill), Vector2(-13.0, verge),
+		Vector2(-49.0, lerpf(west_hill + 2.3, -27.0, coast)),
+		Vector2(-25.5, lerpf(west_hill, -13.0, coast)), Vector2(-13.0, lerpf(verge, -4.8, coast)),
 		Vector2(-aprons, 0.18 * fade), Vector2(-walk, 0.16 * fade),
 		Vector2(-w - Layout.CURB_WIDTH, left * fade), Vector2(-w - 0.036, left * 0.32 * fade), Vector2(-w, 0.0),
 		Vector2(-w + 0.29, -0.014 * fade), Vector2(0.0, 0.0), Vector2(w - 0.29, -0.014 * fade),

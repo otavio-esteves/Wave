@@ -5,11 +5,12 @@ extends RefCounted
 enum Finish {
 	PLASTER, BRICK, STONE, TILE, WOOD, CERAMIC, METAL, GLASS, LIGHT, CURTAIN_GLASS, SHUTTER, FASCIA,
 	RUBBLE, WORN_LIME, PAINTED_JOINERY, AGED_TILE, SHOP_TILE, SHOP_CONCRETE, PRODUCE, ROOM, PAINTED_SIGN,
+	CUT_STONE,
 }
 
 const SHADER = preload("res://assets/shaders/jabuticabeiras/masonry.gdshader")
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
-const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
+const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png")
 const TEXTURES := "res://assets/textures/neighborhood/"
 const TILE = preload("res://assets/textures/jabuticabeiras/ladrilho-hidraulico.png")
 const WALL = preload("res://assets/textures/jabuticabeiras/reboco-mineral.png")
@@ -22,7 +23,7 @@ const TEXTURE_SIZE := 384
 const PADDING := 12
 const SECTOR_LENGTH := 26.0
 const REPEATS := [0.64, 0.76, 0.68, 0.51, 0.86, 1.25, 1.1, 1.0, 1.0, 0.64, 0.91, 0.82,
-	0.60, 0.55, 0.73, 0.60, 2.63, 0.76, 4.5]
+	0.60, 0.55, 0.73, 0.60, 2.63, 0.76, 4.5, 1.0, 1.0, 1.65]
 
 var _surface: SurfaceTool
 var _frame := Transform3D.IDENTITY
@@ -113,7 +114,8 @@ func picture(center: Vector3, size: Vector2, finish: Finish, cell: int) -> void:
 		_surface.add_vertex(_frame * (center + offset))
 
 
-func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion := 1.0) -> void:
+func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion := 1.0,
+		openings: Array[Rect2] = []) -> void:
 	var low := center - size * 0.5
 	var high := center + size * 0.5
 	var a := Vector3(low.x, low.y, high.z)
@@ -124,7 +126,10 @@ func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion
 	var f := Vector3(high.x, low.y, low.z)
 	var g := Vector3(high.x, high.y, low.z)
 	var h := Vector3(low.x, high.y, low.z)
-	quad(a, b, c, d, finish, color, occlusion)
+	if finish == Finish.WORN_LIME and not openings.is_empty():
+		_plaster_below_sills(a, c, color, occlusion, openings)
+	else:
+		quad(a, b, c, d, finish, color, occlusion)
 	quad(f, e, h, g, finish, color, occlusion)
 	quad(b, f, g, c, finish, color, occlusion)
 	quad(e, a, d, h, finish, color, occlusion)
@@ -134,6 +139,38 @@ func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion
 	# The inset protects faces that share a plane or form a visible seam.
 	if size[size.min_axis_index()] > 0.002:
 		_solid_boxes.append(AABB(low, size).grow(-0.001))
+
+
+func _plaster_below_sills(a: Vector3, c: Vector3, color: Color, occlusion: float, openings: Array[Rect2]) -> void:
+	# Add vertices only underneath sills. The same plaster receives the wash
+	# in its shader so it stays continuous across wall panels and door reveals.
+	var xs := PackedFloat32Array([a.x, c.x])
+	var ys := PackedFloat32Array([a.y, c.y])
+	var tracks: Array[Rect2] = []
+	var wall := Rect2(a.x, a.y, c.x - a.x, c.y - a.y)
+	for opening in openings:
+		if opening.position.y < 0.56:
+			continue
+		var drop := clampf(opening.size.x * 0.41, 0.42, 0.95)
+		for x: float in [opening.position.x, opening.end.x]:
+			var strip := Rect2(x - 0.12, opening.position.y - drop, 0.24, drop)
+			if wall.intersects(strip):
+				tracks.append(strip)
+				for cut in [strip.position.x, strip.get_center().x, strip.end.x]:
+					if cut > a.x and cut < c.x and not xs.has(cut):
+						xs.append(cut)
+				for cut in [strip.position.y, strip.end.y]:
+					if cut > a.y and cut < c.y and not ys.has(cut):
+						ys.append(cut)
+	xs.sort()
+	ys.sort()
+	for column in xs.size() - 1:
+		for row in ys.size() - 1:
+			var p := Vector3(xs[column], ys[row], a.z)
+			var q := Vector3(xs[column + 1], ys[row], a.z)
+			var r := Vector3(xs[column + 1], ys[row + 1], a.z)
+			var s := Vector3(xs[column], ys[row + 1], a.z)
+			_face([p, r, q, p, s, r], Vector3.RIGHT, Vector3.UP, Finish.WORN_LIME, color, occlusion, tracks)
 
 
 func eased_box(center: Vector3, size: Vector3, radius: float, finish: Finish, color: Color, occlusion := 1.0) -> void:
@@ -164,7 +201,8 @@ func triangle(a: Vector3, b: Vector3, c: Vector3, finish: Finish, color: Color, 
 	_face([a, c, b], (b - a).normalized(), c - a, finish, color, occlusion)
 
 
-func _face(points: Array[Vector3], along: Vector3, rise: Vector3, finish: Finish, color: Color, occlusion: float) -> void:
+func _face(points: Array[Vector3], along: Vector3, rise: Vector3, finish: Finish, color: Color, occlusion: float,
+		sill_tracks: Array[Rect2] = []) -> void:
 	var bounds := AABB(points[0], Vector3.ZERO)
 	for point in points:
 		bounds = bounds.expand(point)
@@ -181,8 +219,13 @@ func _face(points: Array[Vector3], along: Vector3, rise: Vector3, finish: Finish
 	for point: Vector3 in points:
 		var uv := Vector2(point.dot(along), -point.dot(up)) * repeats
 		var foundation := lerpf(0.78, 1.0, smoothstep(0.0, 1.05, point.y))
+		var runoff := 0.0
+		for track in sill_tracks:
+			if point.y >= track.position.y and point.y <= track.end.y:
+				var across := 1.0 - absf(point.x - track.get_center().x) / (track.size.x * 0.5)
+				runoff = maxf(runoff, across * (point.y - track.position.y) / track.size.y)
 		_surface.set_uv(uv)
-		_surface.set_uv2(Vector2(float(finish), occlusion * foundation))
+		_surface.set_uv2(Vector2(float(finish) + runoff * 0.375, occlusion * foundation))
 		_surface.set_color(Color(color.r, color.g, color.b, clampf((point.y + 0.4) / 8.0, 0.0, 1.0)))
 		_surface.set_normal(_frame.basis * normal)
 		_surface.add_vertex(_frame * point)

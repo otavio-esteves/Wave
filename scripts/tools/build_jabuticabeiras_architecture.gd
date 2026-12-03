@@ -89,15 +89,21 @@ func column(base: Vector3, height: float, width: float, body: Color, trim: Color
 
 
 func iron_balcony(frame: Transform3D, center: float, floor_y: float, span: float, reach: float,
-		iron: Color, covered: bool) -> void:
+		iron: Color, covered: bool, slim_pickets := false) -> void:
+	var width := span * 1.12 + 0.17
+	var projection := reach + (0.20 if covered else 0.05)
+	var top_clearance := 2.56 if covered else 1.15
+	_street.tree_clearance.add(frame, AABB(Vector3(center - width * 0.5, floor_y - 0.66, 0.0),
+		Vector3(width, top_clearance + 0.66, projection)))
 	var lip := reach - 0.09
 	_mesh.eased_box(Vector3(center, floor_y - 0.095, reach * 0.49),
 		Vector3(span + 0.16, 0.195, reach + 0.09), 0.034, M.STONE, STONE)
-	var bays := ceili(span / 0.48)
+	var bays := ceili(span / (0.18 if slim_pickets else 0.48))
 	for section in bays + 1:
 		var x := center + span * (float(section) / bays - 0.5)
-		_mesh.box(Vector3(x, floor_y + 0.445, lip), Vector3(0.038, 0.88, 0.042), M.METAL, iron)
-		if section < bays:
+		var wire := 0.022 if slim_pickets else 0.038
+		_mesh.box(Vector3(x, floor_y + 0.445, lip), Vector3(wire, 0.88, wire), M.METAL, iron)
+		if section < bays and not slim_pickets:
 			var middle := x + span * 0.5 / bays
 			var emblem := Vector3(middle, floor_y + 0.47, lip)
 			for turn in 4:
@@ -106,6 +112,11 @@ func iron_balcony(frame: Transform3D, center: float, floor_y: float, span: float
 				var first := emblem + Vector3(cos(a) * 0.142, sin(a) * 0.242, 0)
 				var last := emblem + Vector3(cos(b) * 0.142, sin(b) * 0.242, 0)
 				_street.beam(frame * first, frame * last, 0.014, "steel_gate")
+	if slim_pickets:
+		for side: float in [-1.0, 1.0]:
+			for depth in range(1, 6):
+				_mesh.box(Vector3(center + side * span * 0.5, floor_y + 0.45, depth * lip / 6.0),
+					Vector3(0.022, 0.80, 0.022), M.METAL, iron)
 	for rail: float in [0.12, 0.85]:
 		_mesh.eased_box(Vector3(center, floor_y + rail, lip), Vector3(span + 0.11, 0.043, 0.075), 0.010, M.METAL, iron)
 		for side: float in [-1.0, 1.0]:
@@ -175,28 +186,30 @@ func rubble_wall(center: Vector3, width: float, height: float, depth: float, see
 
 
 # The paired timber leaves have a glazed transom and recessed raised panels.
-func carriage_doors(opening: Rect2, trim: Color) -> void:
+func carriage_doors(opening: Rect2, trim: Color, painted := false) -> void:
 	var center := opening.get_center()
 	var span := opening.size.x
 	var height := opening.size.y
-	var timber := Color("b08155").lerp(trim, 0.26)
+	var timber := trim if painted else Color("b08155").lerp(trim, 0.26)
+	var finish := M.METAL if painted else M.WOOD
+	var panels := M.METAL if painted else M.PAINTED_JOINERY
 	var split := opening.end.y - 0.39
 	var leaf_height := split - opening.position.y
-	_mesh.box(Vector3(center.x, center.y, -0.19), Vector3(span, height, 0.09), M.WOOD, timber.darkened(0.26))
+	_mesh.box(Vector3(center.x, center.y, -0.19), Vector3(span, height, 0.09), finish, timber.darkened(0.26))
 	_mesh.box(Vector3(center.x, split + 0.19, -0.131), Vector3(span - 0.17, 0.32, 0.028), M.GLASS, Color("97afa7"))
 	for column in 4:
 		var x := opening.position.x + (column + 0.5) * span / 4.0
 		for row in 2:
 			var y := opening.position.y + leaf_height * (0.25 + row * 0.5)
 			_mesh.eased_box(Vector3(x, y, -0.118), Vector3(span * 0.25 - 0.085, leaf_height * 0.5 - 0.10, 0.048),
-				0.019, M.WOOD, timber.lightened(0.06))
+				0.019, finish, timber.lightened(0.06))
 			_mesh.eased_box(Vector3(x, y, -0.098), Vector3(span * 0.25 - 0.18, leaf_height * 0.5 - 0.20, 0.048),
-				0.023, M.PAINTED_JOINERY, timber)
+				0.023, panels, timber)
 	for bar in 5:
 		var x := opening.position.x + 0.045 + bar * (span - 0.09) / 4.0
-		_mesh.box(Vector3(x, split + 0.18, -0.095), Vector3(0.055, 0.37, 0.085), M.WOOD, timber)
+		_mesh.box(Vector3(x, split + 0.18, -0.095), Vector3(0.055, 0.37, 0.085), finish, timber)
 	for y: float in [opening.position.y + 0.09, split, opening.end.y - 0.035]:
-		_mesh.box(Vector3(center.x, y, -0.084), Vector3(span, 0.094, 0.105), M.WOOD, timber)
+		_mesh.box(Vector3(center.x, y, -0.084), Vector3(span, 0.094, 0.105), finish, timber)
 	for side: float in [-1.0, 1.0]:
 		_mesh.box(Vector3(center.x + side * 0.11, center.y - 0.10, -0.039), Vector3(0.038, 0.23, 0.083), M.METAL, Color("c5a674"))
 

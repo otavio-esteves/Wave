@@ -6,8 +6,9 @@ const StreetReflection = preload("res://scripts/city/jabuticabeiras_reflection.g
 const Atmosphere = preload("res://scripts/city/jabuticabeiras_atmosphere.gd")
 const PAVEMENT = preload("res://assets/shaders/jabuticabeiras/pavement.gdshader")
 const MASONRY = preload("res://assets/shaders/jabuticabeiras/masonry.gdshader")
+const WOOD = preload("res://assets/shaders/jabuticabeiras/bark.gdshader")
 const FOLIAGE = preload("res://assets/shaders/jabuticabeiras/leaves.gdshader")
-const STREET_SKY = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
+const STREET_SKY = preload("res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png")
 const STREET_RADIANCE = preload("res://assets/textures/hatch_1000/reflexos-da-rua.jpg")
 const CONTACT = preload("res://assets/shaders/jabuticabeiras/car_ground_contact.gdshader")
 
@@ -16,6 +17,7 @@ const SIDEWALK := {"surface": "calçada", "friction": 0.89, "rolling": 1.20}
 const VERGE := {"surface": "gramado", "friction": 0.73, "rolling": 1.70}
 
 var _finishes: Array[ShaderMaterial] = []
+var _bark_materials: Array[ShaderMaterial] = []
 var _normal_materials: Array[StandardMaterial3D] = []
 var _foliage: Array[ShaderMaterial] = []
 var _pavement: Array[ShaderMaterial] = []
@@ -85,6 +87,8 @@ func _ready() -> void:
 		if finish is ShaderMaterial and finish not in _finishes:
 			if finish.shader == FOLIAGE and finish not in _foliage:
 				_foliage.append(finish)
+			elif finish.shader == WOOD and finish not in _bark_materials:
+				_bark_materials.append(finish)
 			elif finish.shader == PAVEMENT or finish.shader == MASONRY:
 				_finishes.append(finish)
 				if finish.shader == PAVEMENT:
@@ -123,9 +127,13 @@ func _ready() -> void:
 			piece.layers |= StreetReflection.VEHICLE_LAYER
 		_car_reflection = ReflectionProbe.new()
 		_car_reflection.name = "GolClearcoatReflection"
-		_car_reflection.position = Layout.position_at(74.0, 0.0, 2.3)
-		_car_reflection.size = Vector3(35.0, 16.0, 162.0)
-		_car_reflection.max_distance = 109.0
+		var south := Layout.position_at(0.0, 0.0, 2.3)
+		var north := Layout.position_at(Layout.LENGTH, 0.0, 2.3)
+		var extent := Vector3(north.x - south.x, 0.0, north.z - south.z)
+		_car_reflection.transform = Transform3D(Basis.looking_at(extent, Vector3.UP), (south + north) * 0.5)
+		_car_reflection.size = Vector3(88.0, 26.0, extent.length() + 22.0)
+		_car_reflection.origin_offset = _car_reflection.transform.affine_inverse() * Layout.position_at(94.0, 0.0, 2.3)
+		_car_reflection.max_distance = 150.0
 		_car_reflection.cull_mask = StreetReflection.CAPTURE_LAYER
 		_car_reflection.reflection_mask = _player_body.layers
 		_car_reflection.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
@@ -159,7 +167,8 @@ func _apply_car_reflections() -> void:
 		finish.set_shader_parameter("street_radiance", STREET_RADIANCE)
 		if original.resource_name == "Hatch1000_paint":
 			_enamel = finish
-			_enamel.set_shader_parameter("enamel_color", Color("a92d34"))
+			_enamel.set_shader_parameter("enamel_color", Color("ae312c"))
+			_enamel.set_shader_parameter("irradiance_map", preload("res://assets/textures/hatch_1000/luz-da-cabine.png"))
 			if not _asphalt.is_empty():
 				for parameter in ["street_light_volume", "street_light_bounds", "street_light_grid", "has_street_light"]:
 					_enamel.set_shader_parameter(parameter, _asphalt[0].get_shader_parameter(parameter))
@@ -286,7 +295,11 @@ func apply_graphics() -> void:
 			material.set_shader_parameter("vertex_light_bake", not graphics.material_detail)
 	for material in _normal_materials:
 		material.normal_enabled = graphics.material_detail
+	for bark in _bark_materials:
+		bark.set_shader_parameter("use_relief", graphics.material_detail)
+		bark.set_shader_parameter("baked_sun", baked)
 	for foliage in _foliage:
+		foliage.set_shader_parameter("baked_sun", baked)
 		foliage.set_shader_parameter("antialias_leaves", WaveSettings.use_msaa())
 		foliage.set_shader_parameter("sway", 0.047 if graphics.material_detail else 0.0)
 	$WorldEnvironment.environment.ssao_enabled = graphics.post_effects
@@ -317,7 +330,8 @@ func _terrain_surface(point: Vector3, body: Object) -> Dictionary:
 		return {}
 	var site := Layout.coordinates(Vector2(point.x, point.z))
 	var edge := absf(site.x) - Layout.half_width(site.y)
-	if site.y < 0.0 or site.y > Layout.LENGTH or absf(site.x) > Layout.paving_edge(site.y):
+	var outside_left_walk := site.y >= 95.0 and site.x < -Layout.half_width(site.y) - Layout.SIDEWALK_WIDTH
+	if site.y < 0.0 or site.y > Layout.LENGTH or outside_left_walk or absf(site.x) > Layout.paving_edge(site.y):
 		return VERGE
 	return SIDEWALK if edge > 0.045 else ASPHALT
 
@@ -326,10 +340,10 @@ func _preview(point: Vector2, direction: Vector2, distance: float) -> Vector3:
 	var site := Layout.coordinates(point)
 	var across := Layout.right(site.y)
 	var alignment := direction.dot(Vector2(across.y, -across.x))
-	var next := clampf(site.y + distance * alignment, 0.0, Layout.LENGTH)
-	var travel := absf(next - site.y)
+	var next := clampf(site.y + distance * alignment * across.x, 0.0, Layout.LENGTH)
+	var ahead := Layout.center(next) + Layout.right(next) * site.x
+	var travel := point.distance_to(ahead)
 	if travel < 0.5 or absf(site.x) > Layout.half_width(site.y):
 		return Vector3.ZERO
-	var ahead := Layout.center(next) + Layout.right(next) * site.x
 	var confidence := smoothstep(0.76, 0.95, absf(alignment)) * smoothstep(1.0, 9.0, travel)
 	return Vector3((Layout.grade(next) - Layout.grade(site.y)) / travel, confidence, -direction.angle_to(ahead - point))

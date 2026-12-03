@@ -27,13 +27,12 @@ window/stretch/mode="canvas_items"
 [physics]
 
 3d/physics_engine="Jolt Physics"
-jolt_physics_3d/motion_queries/use_enhanced_internal_edge_removal=true
 
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-occlusion_culling/use_occlusion_culling=true
 reflections/reflection_atlas/reflection_size=128
 reflections/reflection_atlas/reflection_count=4
 environment/defaults/default_clear_color=Color(0.75, 0.59, 0.46, 1)
+occlusion_culling/use_occlusion_culling=true

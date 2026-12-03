@@ -1,36 +1,46 @@
 extends RefCounted
 
-const LENGTH := 156.0
+# Stations follow the northing. The curving centreline is about 214 m long.
+const LENGTH := 185.0
 const HALF_WIDTH := 3.35
 const SIDEWALK_WIDTH := 1.92
 const PAVED_SETBACK := 1.55
 const CURB_WIDTH := 0.16
 const CURB_RISE := 0.135
-const SPAWN_STATION := 13.0
+const SPAWN_STATION := 28.25
 const SPAWN_OFFSET := 1.62
-const SUN_DIRECTION := Vector3(-0.58, 0.58, 0.57)
+const SUN_DIRECTION := Vector3(-0.49, 0.73, -0.48)
 
 
 static func half_width(station: float) -> float:
 	# The two ends widen into paved turning areas.
-	return HALF_WIDTH + 2.75 * (1.0 - smoothstep(6.0, 16.0, station) + smoothstep(136.0, 147.0, station))
+	return HALF_WIDTH + 2.75 * (1.0 - smoothstep(6.0, 16.0, station) + smoothstep(174.0, 183.0, station))
+
+
+# Distance accumulated while the tangent increases linearly between two stations.
+static func _ramp_distance(station: float, start: float, end: float) -> float:
+	var within := clampf(station - start, 0.0, end - start)
+	return within * within / (2.0 * (end - start)) + maxf(0.0, station - end)
 
 
 static func grade(station: float) -> float:
-	return 0.25 + station * 0.025 + sin(station * 0.042) * 0.37 + smoothstep(55.0, 97.0, station) * 0.21
+	return 12.0 + 0.008 * station - 0.082 * _ramp_distance(station, 20.0, 45.0) + 0.025 * _ramp_distance(station, 128.0, 176.0)
 
 
 static func paving_edge(station: float) -> float:
-	var corner_setback := 0.93 * (1.0 - smoothstep(12.0, 22.0, station) + smoothstep(136.0, 145.0, station))
+	var corner_setback := 0.93 * (1.0 - smoothstep(12.0, 22.0, station) + smoothstep(174.0, 183.0, station))
 	return half_width(station) + SIDEWALK_WIDTH + PAVED_SETBACK + corner_setback
 
 
 static func right(station: float) -> Vector2:
-	return Vector2(1.0, 0.037 + 0.1976 * cos((station - 22.0) * 0.052)).normalized()
+	var slope := 0.015 + 0.62 * clampf((station - 86.0) / 62.0, 0.0, 1.0)
+	slope += 0.95 * clampf((station - 132.0) / 52.0, 0.0, 1.0)
+	return Vector2(1.0, slope).normalized()
 
 
 static func center(station: float) -> Vector2:
-	return Vector2(0.037 * (station - 48.0) + 3.8 * sin((station - 22.0) * 0.052), -station)
+	var x := -1.4 + 0.015 * station + 0.62 * _ramp_distance(station, 86.0, 148.0)
+	return Vector2(x + 0.95 * _ramp_distance(station, 132.0, 184.0), -station)
 
 
 static func position_at(station: float, offset: float, lift := 0.0) -> Vector3:

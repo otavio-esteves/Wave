@@ -225,8 +225,9 @@ func _bake_surface(label: String, contrast: float, strength: float) -> void:
 func _prepare_street_materials() -> void:
 	_material("rub_strip", 0.54, 0.0)
 	var bumper: StandardMaterial3D = materials["bumper"]
-	bumper.roughness = 0.64
-	bumper.metallic_specular = 0.34
+	bumper.albedo_color = Color("999791")
+	bumper.roughness = 0.60
+	bumper.metallic_specular = 0.30
 	var strip: StandardMaterial3D = materials["rub_strip"]
 	strip.roughness = 0.73
 	strip.metallic_specular = 0.22
@@ -237,8 +238,11 @@ func _prepare_street_materials() -> void:
 	strip.uv1_triplanar = true
 	strip.uv1_scale = Vector3.ONE * 19.0
 	var wheel_steel: StandardMaterial3D = materials["steel"]
-	wheel_steel.metallic = 0.39
-	wheel_steel.roughness = 0.34
+	# Satin silver paint softens the broad faces of the stamped wheels. The
+	# rolled lips and edges of the actual vents still catch narrow highlights.
+	wheel_steel.albedo_color = Color("d7d6d0")
+	wheel_steel.metallic = 0.31
+	wheel_steel.roughness = 0.43
 
 
 func _prepare_optics() -> void:
@@ -288,7 +292,7 @@ func _diffused_signal(source: Texture2D, amber: bool) -> ImageTexture:
 	blurred.resize(12, 8, Image.INTERPOLATE_LANCZOS)
 	blurred.resize(256, 128, Image.INTERPOLATE_CUBIC)
 	var lens := Image.create_empty(256, 128, false, Image.FORMAT_RGB8)
-	var dye := Color("ce7119") if amber else Color("aa1924")
+	var dye := Color("dc8023") if amber else Color("b31c1b")
 	for y in lens.get_height():
 		var v := (y + 0.5) / lens.get_height()
 		for x in lens.get_width():
@@ -3518,9 +3522,14 @@ func _build_body_shadow() -> void:
 				_quad(previous_section[j], section[j], section[j+1], previous_section[j+1],
 					"shadow", Color.WHITE, normal)
 		previous_section = section
-	# The footwell still intercepts sunlight entering through the windows.
-	_box(Vector3(0, -0.15, (FRONT_GLASS_BOTTOM.z + parcel_shelf) * 0.5),
-		Vector3(1.18, 0.012, parcel_shelf - FRONT_GLASS_BOTTOM.z), "shadow", Color.WHITE)
+	# Only the outer wheel wells rise over the tires. A solid underpan runs
+	# between them, below the passenger floor. The engine bay and cargo box
+	# close the two ends underneath the hood and the rear parcel shelf.
+	_box(Vector3(0, -0.136, -0.010), Vector3(1.45, 0.122, 3.57), "shadow", Color.WHITE)
+	_box(Vector3(0, 0.026, -1.265), Vector3(1.42, 0.42, 1.13), "shadow", Color.WHITE)
+	_box(Vector3(0, 0.090, 1.422), Vector3(1.45, 0.51, 0.78), "shadow", Color.WHITE)
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(side * 0.700, 0.064, 0.20), Vector3(0.115, 0.43, 2.42), "shadow", Color.WHITE)
 	_box(Vector3(0, 0.875, 0.36), Vector3(1.145, 0.016, 0.919), "shadow", Color.WHITE)
 	for side: float in [-1.0, 1.0]:
 		for station: float in [0.017, 0.520, 0.951]:

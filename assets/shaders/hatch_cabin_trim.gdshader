@@ -41,14 +41,6 @@ varying vec3 part_normal;
 varying vec3 site;
 varying flat mat3 view_to_cabin;
 
-// Rough trim averages over a wide cone. The small parallax displacement
-// of either probe falls within that cone, so share one angular lookup.
-vec3 filtered_street(sampler2D atlas, vec3 ray, float station, float lod) {
-	vec2 pair = probe_pair(station);
-	vec2 margin = probe_margin(atlas, lod);
-	return mix(textureLod(atlas, street_probe_uv(ray, pair.x, margin), lod).rgb,
-		textureLod(atlas, street_probe_uv(ray, pair.x + 1.0, margin), lod).rgb, pair.y);
-}
 #endif
 
 vec3 part_to_cabin(vec3 p) {

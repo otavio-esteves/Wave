@@ -55,8 +55,11 @@ static func install(meshes: Dictionary) -> void:
 	meshes["guard_sheet"] = _guardrail()
 	meshes["seamed_roof"] = _seamed_roof()
 	meshes["planter"] = _profile("planter", [
-		Vector2(0.57, -0.50), Vector2(0.61, -0.46), Vector2(0.87, 0.29), Vector2(1.0, 0.33),
-		Vector2(1.0, 0.47), Vector2(0.95, 0.5), Vector2(0.82, 0.5), Vector2(0.80, 0.37), Vector2(0.0, 0.37)], 12)
+		Vector2(0.24, -0.50), Vector2(0.27, -0.48), Vector2(0.27, -0.45),
+		Vector2(0.335, -0.34), Vector2(0.405, -0.13), Vector2(0.426, 0.042), Vector2(0.416, 0.19),
+		Vector2(0.374, 0.324), Vector2(0.344, 0.39), Vector2(0.357, 0.415),
+		Vector2(0.383, 0.428), Vector2(0.389, 0.465), Vector2(0.371, 0.50),
+		Vector2(0.332, 0.50), Vector2(0.321, 0.475), Vector2(0.323, 0.393), Vector2(0.0, 0.393)], 36)
 	meshes["fountain_basin"] = _profile("fountain_basin", [
 		Vector2(0.42, -0.50), Vector2(0.48, -0.35), Vector2(0.48, 0.22), Vector2(0.50, 0.30),
 		Vector2(0.50, 0.40), Vector2(0.48, 0.50), Vector2(0.43, 0.50), Vector2(0.42, 0.12), Vector2(0.0, 0.12)], 32)

@@ -3,8 +3,8 @@ extends RefCounted
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const GroundShadow = preload("res://scripts/tools/build_jabuticabeiras_ground_shadow.gd")
 const SurfaceBake = preload("res://scripts/tools/build_jabuticabeiras_shadows.gd")
-const BOUNDS := Rect2(-22.0, -174.0, 48.0, 188.0)
-const GRID := Vector2i(58, 224)
+const BOUNDS := Rect2(-20, -201, 116, 215)
+const GRID := Vector2i(112, 224)
 const TILES := Vector2i(3, 3)
 const HEIGHTS := [0.23, 0.91, 1.68, 2.64, 3.74, 5.12, 6.85, 9.45]
 const RAY_COUNT := 32

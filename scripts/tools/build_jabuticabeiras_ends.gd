@@ -14,13 +14,7 @@ func _init(street) -> void:
 
 
 func build(facades: RefCounted, masonry: Masonry) -> void:
-	var upper_yaw: float = _street.rotation_for_cross(155.0)
-	var upper := Layout.position_at(155.0, 0.0)
-	Lookout.new(_street, masonry).build(upper, upper_yaw)
-	facades.add(_point(upper, upper_yaw, Vector3(-9.8, 0.34, -8.1)),
-		7.6, 3.4, 6.5, upper_yaw - 0.22, F.OLIVE, true, 104)
-	facades.add(_point(upper, upper_yaw, Vector3(14.7, 0.74, -16.35)),
-		7.3, 5.1, 6.2, upper_yaw + 0.28, F.BRICK, true, 107)
+	Lookout.new(_street, masonry).build()
 
 	var lower_yaw: float = _street.rotation_for_cross(0.8) + PI
 	var lower := Layout.position_at(0.8, 0.0)

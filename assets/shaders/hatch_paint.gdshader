@@ -6,6 +6,7 @@ render_mode specular_schlick_ggx;
 
 uniform sampler2D paint_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D paint_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D irradiance_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 enamel_color : source_color = vec4(1.0);
 uniform bool use_street_body_bake = false;
 instance uniform bool road_finish : instance_index(8) = false;
@@ -13,6 +14,7 @@ instance uniform float body_water : instance_index(9) = 0.0;
 instance uniform float body_shadow : instance_index(11) = 0.0;
 varying vec3 body_point;
 varying float exterior_sun;
+varying vec3 panel_fill;
 varying vec3 peel_axis;
 
 void vertex() {
@@ -21,6 +23,12 @@ void vertex() {
 	vec3 axis = abs(NORMAL.y) < 0.85 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
 	peel_axis = MODELVIEW_NORMAL_MATRIX * normalize(cross(NORMAL, axis));
 	exterior_sun = 1.0;
+	panel_fill = vec3(0.0);
+	if (uses_street_sky && road_finish) {
+		vec3 site = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 outward = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+		panel_fill = filtered_street(irradiance_map, outward, -site.z, 0.0);
+	}
 	if (use_street_body_bake && has_street_light) {
 		vec4 field;
 		vec3 bent;
@@ -42,7 +50,7 @@ void fragment() {
 	vec3 site = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float sill = 1.0 - smoothstep(-0.31, 0.27, body_point.y);
 	// A clean upper panel resolves building edges, while road film spreads them at the sill.
-	float reflection_lod = mix(0.85, 2.6, sill * (1.0 - 0.45 * body_water));
+	float reflection_lod = mix(1.35, 2.8, sill * (1.0 - 0.45 * body_water));
 	vec3 sky = reflected_sky(ray, site, uses_street_sky ? reflection_lod : 3.0);
 	if (road_finish) {
 		float wheel_mist = smoothstep(0.18, 0.93, abs(body_point.z) / 1.7);
@@ -60,7 +68,7 @@ void fragment() {
 			ALBEDO *= mix(vec3(0.60, 0.66, 0.74), vec3(1.0), exposure) * mix(0.77, 1.0, skirt);
 			ROUGHNESS = mix(0.235, 0.18, body_water) + dirt * 0.33;
 			SPECULAR = 0.46;
-			float coat = (0.050 + 0.91 * pow(1.0 - facing, 4.5)) * (1.0 - 0.78 * dirt);
+			float coat = (0.046 + 0.94 * pow(1.0 - facing, 5.0)) * (1.0 - 0.78 * dirt);
 			float fill = 0.41 + 0.16 * max(outward.y, 0.0) + 0.12 * exposure;
 			vec3 base = ALBEDO * fill;
 			if (OUTPUT_IS_SRGB) {
@@ -73,8 +81,9 @@ void fragment() {
 				EMISSION = sky * coat;
 			}
 			ALBEDO *= 1.0 - coat;
-			// Broad sky fill on the upper panels survives a cast tree shadow.
-			EMISSION += enamel * (0.028 + 0.095 * max(outward.y, 0.0));
+			// The captured sky, walls and pavement light different faces of the
+			// same red pigment, including inside a cast tree shadow.
+			EMISSION += enamel * panel_fill * (0.26 + 0.16 * max(outward.y, 0.0)) * mix(0.58, 1.0, skirt);
 			CLEARCOAT = 0.48;
 			CLEARCOAT_ROUGHNESS = 0.15 + dirt * 0.16;
 		} else {

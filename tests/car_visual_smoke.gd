@@ -37,6 +37,10 @@ func _run() -> void:
 	var dash_shadow := blockers.intersect_segment(Vector3(-0.36, 0.70, -0.43), Vector3(-0.36, 0.20, -0.43))
 	_check(not dash_shadow.is_empty() and dash_shadow.position.y < 0.49 and dash_shadow.position.y > 0.38,
 		"the moulded dashboard shades the pedals from light through the windscreen")
+	var engine_floor := blockers.intersect_segment(Vector3(0.0, 0.18, -1.06), Vector3(0.0, -0.35, -1.06))
+	var cargo := blockers.intersect_segment(Vector3(0.39, 0.69, 1.22), Vector3(0.39, 0.30, 1.22))
+	_check(not engine_floor.is_empty() and not cargo.is_empty(),
+		"the body shadow closes the underpan between the wheel wells and the cargo bay behind the seat")
 	var lamps: Dictionary = {}
 	var valid_normals := true
 	var has_window_lighting := false

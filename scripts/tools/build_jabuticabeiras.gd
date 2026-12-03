@@ -27,7 +27,7 @@ func _bake() -> void:
 	if error == OK:
 		error = ResourceSaver.save(scene, output, ResourceSaver.FLAG_COMPRESS)
 	if error == OK:
-		print("Rua das Jabuticabeiras: %d m, %d facades, saved at %s" % [map.get_meta("street_length"), map.get_meta("facade_count"), output])
+		print("Rua das Jabuticabeiras, estações 0 a %d, %d fachadas. Mapa salvo em %s" % [map.get_meta("street_length"), map.get_meta("facade_count"), output])
 	else:
 		push_error("Could not save Rua das Jabuticabeiras: " + error_string(error))
 	map.free()

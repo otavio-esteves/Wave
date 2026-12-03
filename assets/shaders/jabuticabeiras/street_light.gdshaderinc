@@ -1,3 +1,5 @@
+#include "res://assets/shaders/jabuticabeiras/street_layout.gdshaderinc"
+
 // Eight height slices follow the road's grade. One border texel around each
 // tile keeps bilinear samples on their own slices.
 uniform sampler2D street_light_volume : filter_linear, repeat_disable;
@@ -32,7 +34,7 @@ vec4 street_light_at_ground(vec3 point) {
 
 float street_light_elevation(vec3 point) {
 	float station = -point.z;
-	float grade = 0.25 + station * 0.025 + sin(station * 0.042) * 0.37 + smoothstep(55.0, 97.0, station) * 0.21;
+	float grade = street_elevation(station);
 	return point.y - grade;
 }
 

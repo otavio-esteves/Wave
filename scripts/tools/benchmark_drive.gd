@@ -5,7 +5,7 @@ const CameraRig = preload("res://scripts/chase_camera.gd")
 const Settings = preload("res://scripts/audio/wave_settings.gd")
 const Capture = preload("res://scripts/tools/performance_capture.gd")
 const START_MEASUREMENT := 34.0
-const END_MEASUREMENT := 130.0
+const END_MEASUREMENT := 160.0
 const TARGET_SPEED_KMH := 41.0
 
 var _car: PlayerCar
@@ -77,7 +77,7 @@ func _run() -> void:
 		station = Layout.coordinates(Vector2(_car.global_position.x, _car.global_position.z)).y
 		if capture.benchmark_metadata.is_empty() and station >= START_MEASUREMENT:
 			capture.benchmark_metadata = {
-				"route_id": "jabuticabeiras-uphill-v1", "start_station": Layout.SPAWN_STATION,
+				"route_id": "jabuticabeiras-coastal-descent-v2", "start_station": Layout.SPAWN_STATION,
 				"measure_start_station": station, "end_station": END_MEASUREMENT,
 				"target_speed_kmh": TARGET_SPEED_KMH, "lane": Layout.SPAWN_OFFSET, "actual_view": rig.view,
 			}

@@ -8,12 +8,15 @@ const ShopInteriors = preload("res://scripts/tools/build_jabuticabeiras_shop_int
 const M = Masonry.Finish
 const BAKERY_INTERIOR = preload("res://assets/textures/jabuticabeiras/interior-padaria.png")
 const SHOP_GLASS = preload("res://assets/shaders/jabuticabeiras/shop_glass.gdshader")
-const SKY = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
+const SKY = preload("res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png")
 
-enum Facade { BAKERY, WORKSHOP, GARAGE, HARDWARE, OLIVE, IVORY, BRICK, BLUE, MARKET }
+enum Facade { BAKERY, WORKSHOP, GARAGE, HARDWARE, OLIVE, IVORY, BRICK, BLUE, MARKET,
+	AZUL_COLONIAL, OCRE_COLONIAL, SOBRADO_DA_ESCADA, CASA_COM_VARANDA }
 
-const WALL := ["d7c5a5", "a3907f", "b5a38e", "a78c78", "8d9979", "dfcbb0", "b18c7c", "779eac", "dcb47b"]
-const JOINERY := ["33504a", "394746", "435155", "5e4d3f", "3d5042", "695042", "483d35", "3a4d5b", "863c32"]
+const WALL := ["d7c5a5", "a3907f", "b5a38e", "a78c78", "8d9979", "dfcbb0", "b18c7c", "779eac", "dcb47b",
+	"7495bc", "e0b566", "91b4be", "dfd3b7"]
+const JOINERY := ["33504a", "394746", "435155", "5e4d3f", "3d5042", "695042", "483d35", "3a4d5b", "863c32",
+	"65503a", "554f43", "3c667d", "705038"]
 const LIGHT_INK := Color("f2e1b5")
 const BLACK_STEEL := Color("353f41")
 const STONE := Color("969089")
@@ -47,13 +50,29 @@ func _init(street, masonry: Masonry) -> void:
 
 func add(origin: Vector3, width: float, height: float, depth: float, yaw: float, facade: int, pitched: bool, number: int) -> void:
 	var frame := Transform3D(Basis(Vector3.UP, yaw), origin)
+	# Reserve the building shell, then the projections at their actual heights.
+	_street.tree_clearance.add(frame, AABB(Vector3(-width * 0.5 - 0.24, -0.63, -depth - 0.62),
+		Vector3(width + 0.48, height + 2.75, depth + 1.05)))
+	_street.tree_clearance.add(frame, AABB(Vector3(-width * 0.5 - 0.50, height - 0.36, -depth - 0.62),
+		Vector3(width + 1.00, 2.62, depth + 1.60)))
+	if facade in [Facade.BAKERY, Facade.MARKET]:
+		var projection := 2.41 if facade == Facade.BAKERY else 2.15
+		_street.tree_clearance.add(frame, AABB(Vector3(-width * 0.46, -0.15, 0.0),
+			Vector3(width * 0.92, 4.32, projection)))
 	_mass.begin(frame)
 	var pattern := floori(float(number) / 6.0) + (number % 2) * 3
 	var wall := Color(WALL[facade])
 	var joinery := Color(JOINERY[facade])
+	if facade == Facade.BLUE:
+		joinery = joinery.lerp(Color("5b8590"), 0.46)
 	if facade in [Facade.IVORY, Facade.OLIVE, Facade.BLUE, Facade.GARAGE]:
 		var paints := [Color("e8c28c"), Color("afc9b8"), Color("d99576"), Color("8fb6c5"), Color("f1dbad")]
 		wall = wall.lerp(paints[pattern % paints.size()], 0.52)
+	if facade == Facade.CASA_COM_VARANDA:
+		var garden_paints := [Color("b3c6c5"), Color("d7b778"), Color("d7cdbc"), Color("e0c5a7")]
+		wall = garden_paints[floori(number / 6.0) % garden_paints.size()]
+		if number == 63:
+			wall = Color("c28e63")
 	var finish := M.BRICK if facade == Facade.BRICK else M.WORN_LIME
 	var store := facade in [Facade.BAKERY, Facade.WORKSHOP, Facade.HARDWARE, Facade.MARKET]
 	var contact_depth := -0.29
@@ -71,6 +90,10 @@ func add(origin: Vector3, width: float, height: float, depth: float, yaw: float,
 		_hardware(frame, width, height, wall, joinery)
 	elif facade == Facade.MARKET:
 		_market(frame, width, height, wall, joinery)
+	elif facade in [Facade.AZUL_COLONIAL, Facade.OCRE_COLONIAL, Facade.SOBRADO_DA_ESCADA]:
+		_colonial_house(frame, width, height, wall, joinery, facade, number)
+	elif facade == Facade.CASA_COM_VARANDA:
+		_veranda_house(frame, width, height, wall, joinery, number)
 	else:
 		_residence(frame, width, height, finish, wall, joinery, facade, number, pattern)
 	if pitched or facade in [Facade.BAKERY, Facade.HARDWARE]:
@@ -82,7 +105,7 @@ func add(origin: Vector3, width: float, height: float, depth: float, yaw: float,
 			Color("dfcda8"), Color("d3c3a7"))
 	elif facade == Facade.WORKSHOP:
 		_workshop_roof(width, height, wall, joinery)
-	elif number in [14, 44, 62, 80, 87, 104, 118]:
+	elif facade < Facade.AZUL_COLONIAL and number in [14, 44, 62, 80, 87, 104, 118]:
 		_architecture.street_gable(width * 0.08, width * 0.71, height - 0.05, 0.84, 3.7,
 			1.45 + width * 0.031, wall, Color("b9b09c"))
 	_side_openings(frame, width, height, depth, wall, joinery, store, pattern)
@@ -90,7 +113,7 @@ func add(origin: Vector3, width: float, height: float, depth: float, yaw: float,
 		_stair_mural(frame, width, depth)
 	if pitched and pattern % 3 == 1:
 		_downspout(frame, width * (0.463 if pattern % 2 == 0 else -0.463), height, joinery)
-	if not store:
+	if not store and facade < Facade.AZUL_COLONIAL:
 		_yard_details(frame, width, height, depth, wall, joinery, number)
 	_mass.finish_front_collision(_contacts)
 
@@ -155,7 +178,7 @@ func _front(width: float, height: float, openings: Array[Rect2], finish: int, to
 		var material := M.RUBBLE if footing else finish
 		var color := Color("909081") if footing else tone
 		_mass.box(Vector3(piece.get_center().x, piece.get_center().y, depth - 0.13),
-			Vector3(piece.size.x, piece.size.y, 0.30 if footing else 0.26), material, color)
+			Vector3(piece.size.x, piece.size.y, 0.30 if footing else 0.26), material, color, 1.0, openings)
 
 
 func _window(opening: Rect2, trim: Color, pane: Color, arch := 0.0, shutter := false, curtains := false, room := -1) -> void:
@@ -175,15 +198,36 @@ func _window(opening: Rect2, trim: Color, pane: Color, arch := 0.0, shutter := f
 	for y: float in [bottom + 0.025, top - arch, bottom + opening.size.y * 0.56]:
 		_mass.box(Vector3(center.x, y, -0.13), Vector3(opening.size.x, 0.061, 0.15), M.WOOD, trim)
 	_mass.box(Vector3(center.x, center.y, -0.15), Vector3(0.055, opening.size.y - 0.09, 0.14), M.WOOD, trim)
-	_mass.eased_box(Vector3(center.x, bottom - 0.029, 0.082), Vector3(opening.size.x + 0.19, 0.091, 0.39),
-		0.017, M.STONE, MORTAR)
+	# A pitched stone sill sheds water past the front of the plaster. Its
+	# lower drip and the dark glazing rebate give the opening a readable edge.
+	var sill_width := opening.size.x * 0.5 + 0.095
+	_mass.eased_box(Vector3(center.x, bottom - 0.056, 0.076), Vector3(sill_width * 2.0, 0.069, 0.38),
+		0.014, M.CUT_STONE, MORTAR)
+	_mass.quad(Vector3(center.x - sill_width, bottom - 0.026, 0.259),
+		Vector3(center.x + sill_width, bottom - 0.026, 0.259), Vector3(center.x + sill_width, bottom + 0.012, -0.117),
+		Vector3(center.x - sill_width, bottom + 0.012, -0.117), M.CUT_STONE, MORTAR.lightened(0.045))
+	_mass.box(Vector3(center.x, bottom - 0.092, 0.214), Vector3(sill_width * 2.0 - 0.041, 0.014, 0.043),
+		M.CUT_STONE, STONE)
 	if shutter:
 		for direction: float in [-1.0, 1.0]:
 			var x := center.x + direction * (opening.size.x * 0.5 + 0.158)
-			_mass.box(Vector3(x, center.y, 0.070), Vector3(0.31, opening.size.y * 0.95, 0.135), M.WOOD, trim)
-			for index in 8:
-				var board_y := bottom + (index + 0.7) * opening.size.y / 8.4
-				_mass.box(Vector3(x, board_y, 0.148), Vector3(0.26, 0.039, 0.048), M.WOOD, trim.lightened(0.11))
+			var shutter_height := opening.size.y * 0.95
+			_mass.box(Vector3(x, center.y, 0.049), Vector3(0.31, shutter_height, 0.085), M.WOOD, trim.darkened(0.40))
+			for stile: float in [-0.136, 0.136]:
+				_mass.box(Vector3(x + stile, center.y, 0.092), Vector3(0.038, shutter_height, 0.10), M.PAINTED_JOINERY, trim)
+			var blade_count := maxi(4, roundi(shutter_height / 0.127))
+			var pitch := (shutter_height - 0.088) / blade_count
+			for index in blade_count:
+				var y := center.y - shutter_height * 0.5 + 0.044 + pitch * index
+				var foot := Vector3(x - 0.122, y, 0.148)
+				var head := foot + Vector3(0.0, pitch * 0.85, -0.060)
+				var across := Vector3.RIGHT * 0.244
+				_mass.quad(foot, foot + across, head + across, head, M.PAINTED_JOINERY, trim.lightened(0.055))
+				_mass.quad(foot - Vector3.UP * 0.013, foot + across - Vector3.UP * 0.013,
+					foot + across, foot, M.PAINTED_JOINERY, trim.darkened(0.15))
+			for rail: float in [-0.5, 0.5]:
+				_mass.box(Vector3(x, center.y + rail * (shutter_height - 0.045), 0.099),
+					Vector3(0.31, 0.045, 0.093), M.PAINTED_JOINERY, trim)
 
 
 func _arch(opening: Rect2, rise: float, wall: Color, rim: Color, finish: int) -> void:
@@ -336,7 +380,7 @@ func _workshop(frame: Transform3D, width: float, height: float, wall: Color, ste
 	_workshop_equipment(bay.position.x + 0.52, bay.end.x - 0.51)
 	_workshop_lift(frame, bay.get_center().x, bay.size.x)
 	_roller(Rect2(bay.position.x, 2.44, bay.size.x, 0.57), -0.14, steel)
-	_canopy(width * 0.93, 3.33, 1.21, steel)
+	_canopy(frame, width * 0.93, 3.33, 1.21, steel)
 	_painted_sign(Vector3(0, 3.55, 1.26), width * 0.65, 1.05, steel, 1)
 	_fixture(frame, Vector3(bay.get_center().x, 2.78, 0.55), 4.25, 0.94)
 	_street.add_lamp(frame * Vector3(bay.get_center().x, 2.70, -2.54), 3.95, 1.13, 0.18)
@@ -463,6 +507,8 @@ func _hardware(frame: Transform3D, width: float, height: float, wall: Color, woo
 			0.026, M.SHOP_TILE, Color("518782"))
 	_mass.eased_box(Vector3(display.get_center().x, 0.33, 0.052), Vector3(display.size.x, 0.63, 0.18),
 		0.016, M.CERAMIC, Color("a6b7a1"))
+	_street.tree_clearance.add(frame, AABB(Vector3(upstairs.position.x - 0.18, upstairs.end.y - 0.34, 0.0),
+		Vector3(upstairs.size.x + 0.36, 0.55, 0.80)))
 	_architecture.fabric_awning(upstairs, Color("97564a"))
 	_window(upstairs, wood, Color("7e6952"), 0.0, true)
 	_arch(display, 0.33, wall, MORTAR, M.BRICK)
@@ -476,7 +522,7 @@ func _hardware(frame: Transform3D, width: float, height: float, wall: Color, woo
 	_mass.box(Vector3(center.x, display.position.y + 0.17, -0.057), Vector3(display.size.x, 0.045, 0.15), M.FASCIA, wood)
 	_interiors.hardware(frame, display, wood)
 	_roller(slider, -0.10, wood)
-	_canopy(width * 0.90, 2.94, 1.11, wood)
+	_canopy(frame, width * 0.90, 2.94, 1.11, wood)
 	_painted_sign(Vector3(0, 3.30, 1.16), width * 0.71, 0.97, wood, 2)
 	_fixture(frame, Vector3(center.x, 2.76, 0.51), 3.1, 0.73)
 
@@ -547,6 +593,194 @@ func _yard_details(frame: Transform3D, width: float, height: float, depth: float
 				0.022, "zinc")
 
 
+# Tall timber sashes set into lime surrounds, with the iron gallery immediately
+# above the entrance. The house beside the stair has a pair of blue carriage doors.
+func _colonial_house(frame: Transform3D, width: float, height: float, wall: Color, timber: Color, facade: int, number: int) -> void:
+	var cream := Color("e1d4b8")
+	var carriage := facade == Facade.SOBRADO_DA_ESCADA
+	var bay := width * 0.30
+	var door_x := bay if carriage else -bay
+	var door_width := 2.65 if carriage else 1.18
+	var door := Rect2(door_x - door_width * 0.5, 0.11, door_width, 2.43)
+	var openings: Array[Rect2] = [door]
+	var windows: Array[Rect2] = []
+	for x: float in [0.0, -door_x]:
+		windows.append(Rect2(x - 0.47, 0.66, 0.94, 1.75))
+	var floor_y := 2.91
+	for x: float in [-bay, 0.0, bay]:
+		windows.append(Rect2(x - 0.53, floor_y + 0.06, 1.06, height - floor_y - 0.50))
+	openings.append_array(windows)
+	_front(width, height, openings, M.WORN_LIME, wall)
+	_dressed_opening(door, cream)
+	if carriage:
+		_architecture.carriage_doors(door, timber, true)
+	else:
+		_wood_door(door, timber)
+		_threshold(door_x, door_width + 0.09, 0.12)
+	for opening in windows:
+		_dressed_opening(opening, cream)
+		_window(opening, timber, Color("6a7472"), 0, false, false, (number + int(absf(opening.position.x))) % 4)
+	for x: float in [-width * 0.5 + 0.08, width * 0.5 - 0.08]:
+		_mass.box(Vector3(x, height * 0.5, 0.016), Vector3(0.17, height, 0.125), M.WORN_LIME, cream)
+	_architecture.iron_balcony(frame, 0.0, floor_y, width * (0.83 if carriage else 0.79), 0.96,
+		Color("394740"), false, true)
+	_mass.eased_box(Vector3(0, height - 0.11, 0.055), Vector3(width + 0.15, 0.18, 0.35),
+		0.025, M.WORN_LIME, cream)
+	var pot := frame * Vector3(-door_x * 0.54, 0.0, 0.49)
+	var site := Layout.coordinates(Vector2(pot.x, pot.z))
+	pot.y = Layout.position_at(site.y, site.x, Ground.surface_lift(site.y, site.x)).y - 0.014
+	_street.planter(pot, 1.02, float(number))
+
+
+func _dressed_opening(opening: Rect2, tint: Color) -> void:
+	for edge: float in [opening.position.x - 0.075, opening.end.x + 0.075]:
+		_mass.eased_box(Vector3(edge, opening.get_center().y, 0.043), Vector3(0.15, opening.size.y, 0.144),
+			0.011, M.WORN_LIME, tint)
+	_mass.eased_box(Vector3(opening.get_center().x, opening.end.y + 0.077, 0.057),
+		Vector3(opening.size.x + 0.37, 0.155, 0.18), 0.016, M.WORN_LIME, tint)
+
+
+func _veranda_house(frame: Transform3D, width: float, height: float, wall: Color, timber: Color, number: int) -> void:
+	var half := width * 0.45
+	var reach := 1.85 + width * 0.034
+	var eaves := 2.62
+	# At the two-storey villas the gallery floor also roofs the veranda.
+	var gallery := height >= 4.9 and number % 2 == 1
+	if gallery:
+		eaves = 2.88
+	var door := Rect2(-0.60, 0.11, 1.20, 2.13)
+	var openings: Array[Rect2] = [door]
+	for x: float in [-width * 0.32, width * 0.31]:
+		openings.append(Rect2(x - 0.60, 0.77, 1.20, 1.39))
+	if height > 4.7:
+		for x: float in [-width * 0.26, width * 0.26]:
+			var sill := 2.99 if gallery else 3.42
+			openings.append(Rect2(x - 0.55, sill, 1.10, height - 0.34 - sill))
+	_front(width, height, openings, M.WORN_LIME, wall)
+	_wood_door(door, timber)
+	for index in range(1, openings.size()):
+		var window := openings[index]
+		_dressed_opening(window, wall.lightened(0.26))
+		_window(window, timber, Color("637472"), 0.0, true, false, (number + index) % 4)
+	_street.tree_clearance.add(frame, AABB(Vector3(-half - 0.29, -0.18, 0.00),
+		Vector3(half * 2.0 + 0.58, height + 0.56 if gallery else eaves + 0.86, reach + 0.37)))
+	var foot := Color("a69b87")
+	_mass.box(Vector3(0, -0.15, reach * 0.48), Vector3(half * 2.0 + 0.42, 0.47, reach + 0.29), M.RUBBLE, foot)
+	_mass.eased_box(Vector3(0, 0.096, reach * 0.48), Vector3(half * 2.0 + 0.49, 0.085, reach + 0.36), 0.021, M.CUT_STONE, foot)
+	_mass.eased_box(Vector3(0, -0.02, reach + 0.27), Vector3(1.92, 0.16, 0.46), 0.019, M.CUT_STONE, foot)
+	var tile := Color("ac7652").darkened(float(number % 4) * 0.032)
+	var roof_y := height - 0.39 if gallery else eaves
+	var roof_rise := 0.35 if gallery else 0.62
+	_tile_courses(half + 0.29, roof_y, reach + 0.30, -0.07, roof_rise, tile)
+	_architecture.tile_eaves(half + 0.29, reach + 0.3, roof_y, tile)
+	if gallery:
+		_mass.box(Vector3(0, eaves - 0.016, reach * 0.49), Vector3(half * 2.0 + 0.32, 0.16, reach + 0.19), M.WOOD, timber)
+		for x: float in [-half + 0.10, 0.0, half - 0.10]:
+			_mass.box(Vector3(x, (roof_y + eaves) * 0.5, reach - 0.08), Vector3(0.115, roof_y - eaves, 0.115), M.WOOD, timber)
+		for rail_y: float in [eaves + 0.24, eaves + 0.91]:
+			_mass.box(Vector3(0, rail_y, reach - 0.08), Vector3(half * 2.0, 0.084, 0.10), M.WOOD, timber)
+			for x: float in [-half + 0.1, half - 0.1]:
+				_mass.box(Vector3(x, rail_y, reach * 0.49), Vector3(0.083, 0.084, reach - 0.07), M.WOOD, timber)
+		for side: float in [-1.0, 1.0]:
+			for index in range(1, 11):
+				_mass.box(Vector3(side * (half - 0.10), eaves + 0.57, reach * index / 11.0),
+					Vector3(0.044, 0.66, 0.046), M.WOOD, timber)
+		var balusters := ceili(half * 2.0 / 0.22)
+		for index in range(1, balusters):
+			var x := lerpf(-half, half, float(index) / balusters)
+			_mass.box(Vector3(x, eaves + 0.57, reach - 0.08), Vector3(0.044, 0.66, 0.046), M.WOOD, timber)
+	_mass.box(Vector3(0, eaves - 0.10, reach + 0.02), Vector3(half * 2.0 + 0.54, 0.21, 0.21), M.WOOD, timber)
+	var rafters := ceili(half * 2.0 / 0.65)
+	for i in rafters + 1:
+		var x := lerpf(-half, half, float(i) / rafters)
+		# Each timber runs all the way back to the wall under the clay shed roof.
+		_street.beam(frame * Vector3(x, roof_y - 0.075, reach + 0.22), frame * Vector3(x, roof_y + roof_rise - 0.11, 0),
+			0.066, "wood")
+	for x: float in [-half + 0.11, half - 0.11]:
+		_mass.eased_box(Vector3(x, 0.25, reach - 0.04), Vector3(0.37, 0.45, 0.37), 0.019, M.CUT_STONE, foot)
+		_mass.box(Vector3(x, eaves * 0.54, reach - 0.04), Vector3(0.19, eaves - 0.38, 0.19), M.WOOD, timber)
+		var corner := Vector3(x, eaves - 0.2, reach - 0.04)
+		_street.beam(frame * (corner - Vector3.UP * 0.57), frame * (corner - Vector3.RIGHT * signf(x) * 0.60),
+			0.065, "wood")
+	# The veranda floor and stairs lead to a break in the low garden wall.
+	var wall_z := reach + 0.99
+	for side: float in [-1.0, 1.0]:
+		var span := half - 0.48
+		var x := side * (half - span * 0.5 + 0.45)
+		var jamb := side * 0.98
+		if number == 63 and side > 0.0:
+			_timber_gate(frame, wall_z - 0.32)
+			continue
+		var is_fenced := (number % 4 == 1 and side > 0.0) or number == 69
+		if is_fenced:
+			_mass.box(Vector3(x, -0.13, wall_z), Vector3(span, 0.65, 0.30), M.WORN_LIME, wall)
+			for y: float in [0.37, 0.60]:
+				_mass.box(Vector3(x, y, wall_z), Vector3(span, 0.12, 0.08), M.WOOD, timber)
+			_mass.eased_box(Vector3(side * (half + 0.45), 0.18, wall_z), Vector3(0.34, 1.26, 0.38), 0.02, M.RUBBLE, foot)
+		else:
+			_architecture.rubble_wall(Vector3(x, 0.05, wall_z), span, 1.08, 0.31, number * 17 + int(side))
+		_mass.eased_box(Vector3(jamb, 0.22, wall_z), Vector3(0.40, 1.22, 0.44), 0.022, M.RUBBLE, foot)
+		_mass.eased_box(Vector3(jamb, 0.86, wall_z), Vector3(0.49, 0.095, 0.53), 0.021, M.CUT_STONE, foot)
+		if side < 0.0:
+			_street.planter(frame * Vector3(x, 0.15, reach - 0.34), 1.25, float(number))
+		else:
+			_street.understory(frame * Vector3(x, 0.22, wall_z - 0.31), 1.45, float(number), false)
+	if number % 3 == 0 or number % 4 == 2:
+		var x := half - 0.11
+		_street.climber(frame, PackedVector3Array([
+			Vector3(x, 0.22, reach), Vector3(x - 0.08, 1.04, reach + 0.10),
+			Vector3(x + 0.03, 1.93, reach + 0.08), Vector3(x - 0.22, eaves - 0.09, reach + 0.11),
+			Vector3(x - 1.21, eaves - 0.11, reach + 0.23), Vector3(x - 2.0, eaves - 0.27, reach + 0.21)]))
+
+
+# The corner villa's garage and wicket share the street-facing boundary.
+# The stone footings step with the downhill walk; each gate leaf is level.
+func _timber_gate(frame: Transform3D, z: float) -> void:
+	var limestone := Color("cab99c")
+	var cedar := Color("bc915f")
+	var jambs: Array[float] = [0.96, 3.64, 5.19, 9.32]
+	var bases: Array[float] = []
+	for x: float in jambs:
+		var foot := frame * Vector3(x, 0.0, z)
+		var site := Layout.coordinates(Vector2(foot.x, foot.z))
+		var base := Layout.position_at(site.y, site.x, Ground.surface_lift(site.y, site.x)).y - frame.origin.y
+		bases.append(base)
+		_architecture.rubble_wall(Vector3(x, base + 0.62, z), 0.42, 1.53, 0.42, int(x * 500.0))
+		_mass.eased_box(Vector3(x, base + 1.44, z + 0.015), Vector3(0.56, 0.10, 0.58),
+			0.018, M.WORN_LIME, limestone)
+	var fixed_x := (jambs[0] + jambs[1]) * 0.5
+	var fixed_y := (bases[0] + bases[1]) * 0.5
+	_mass.box(Vector3(fixed_x, fixed_y + 0.23, z - 0.52), Vector3(2.34, 0.75, 0.28), M.WORN_LIME, Color("c8a684"))
+	_mass.eased_box(Vector3(fixed_x, fixed_y + 0.63, z - 0.52), Vector3(2.43, 0.087, 0.34), 0.013, M.WORN_LIME, limestone)
+	for index in [0, 1]:
+		_mass.box(Vector3(jambs[index], bases[index] + 0.26, z - 0.30),
+			Vector3(0.27, 0.74, 0.62), M.WORN_LIME, Color("c8a684"))
+	for entry in [1, 2]:
+		var left: float = jambs[entry] + 0.225
+		var right: float = jambs[entry + 1] - 0.225
+		var base := maxf(bases[entry], bases[entry + 1]) + 0.038
+		var count := 1 if entry == 1 else 2
+		for leaf in count:
+			var width := (right - left) / count - 0.021
+			var near := left + leaf * (right - left) / count
+			var center := near + width * 0.5
+			for rail: float in [0.19, 1.015]:
+				_mass.box(Vector3(center, base + rail, z - 0.045), Vector3(width, 0.097, 0.08), M.WOOD, cedar.darkened(0.18))
+			var slats := maxi(5, roundi(width / 0.139))
+			for picket in slats:
+				var x := near + width * (picket + 0.5) / slats
+				var height := 1.22 + 0.075 * absf((picket + 0.5) * 2.0 / slats - 1.0)
+				var color := cedar.darkened(0.023 * ((picket * 5 + leaf + entry) % 6))
+				_mass.eased_box(Vector3(x, base + height * 0.5, z + 0.035), Vector3(width / slats - 0.025, height, 0.078),
+					0.012, M.WOOD, color)
+		var latch_x := right - 0.12 if entry == 1 else (left + right) * 0.5
+		_mass.box(Vector3(latch_x, base + 0.82, z + 0.083), Vector3(0.15, 0.049, 0.038), M.METAL, BLACK_STEEL)
+	var spot := frame * Vector3(fixed_x, 0.0, z - 0.025)
+	var site := Layout.coordinates(Vector2(spot.x, spot.z))
+	spot.y = Layout.position_at(site.y, site.x, Ground.surface_lift(site.y, site.x)).y - 0.01
+	_street.planter(spot, 1.24, frame.basis.get_euler().y, true)
+
+
 func _residence(frame: Transform3D, width: float, height: float, finish: int, wall: Color, joinery: Color, facade: int,
 		number: int, pattern: int) -> void:
 	var style := pattern % 7
@@ -609,8 +843,12 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 	if not intermediate.is_empty():
 		for index in intermediate.size():
 			_window(intermediate[index], joinery, Color("879183"), 0.0, false, false, (pattern + index + 2) % 4)
-		_concrete_frame(width, height, intermediate.front().position.y, wall, joinery)
-		_architecture.apartment_loggias(width, height, intermediate[0].position.y - 0.19, wall, joinery, pattern)
+		_concrete_frame(frame, width, height, intermediate.front().position.y, wall, joinery)
+		var loggia_floor := intermediate[0].position.y - 0.19
+		for level: float in [loggia_floor, height - 2.43]:
+			_street.tree_clearance.add(frame, AABB(Vector3(-width * 0.44, level - 0.21, 0.0),
+				Vector3(width * 0.88, 1.48, 1.37)))
+		_architecture.apartment_loggias(width, height, loggia_floor, wall, joinery, pattern)
 		_balcony_planting(frame, width * 0.19, intermediate[0].position.y - 0.19, style)
 	elif not upper.is_empty() and style in [0, 2, 6]:
 		var level := upper[0].position.y - 0.29
@@ -620,9 +858,11 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 			_balcony_planting(frame, width * 0.205, level, style)
 	elif not upper.is_empty() and style in [1, 5]:
 		for window in upper:
+			_street.tree_clearance.add(frame, AABB(Vector3(window.position.x - 0.18, window.end.y - 0.34, 0.0),
+				Vector3(window.size.x + 0.36, 0.55, 0.80)))
 			_architecture.fabric_awning(window, joinery)
 	elif facade == Facade.GARAGE or height < 4.3:
-		_canopy(width * 0.66, 2.56, 0.92, joinery)
+		_canopy(frame, width * 0.66, 2.56, 0.92, joinery)
 	else:
 		var x := door.get_center().x
 		_mass.box(Vector3(x, 2.57, 0.25), Vector3(door.size.x + 0.44, 0.13, 0.75), M.STONE, MORTAR)
@@ -650,11 +890,13 @@ func _residence(frame: Transform3D, width: float, height: float, finish: int, wa
 		]))
 
 
-func _concrete_frame(width: float, height: float, lower: float, wall: Color, joinery: Color) -> void:
+func _concrete_frame(frame: Transform3D, width: float, height: float, lower: float, wall: Color, joinery: Color) -> void:
 	var edge := width * 0.448
 	var top := height - 0.33
 	var floor := lower - 0.23
 	for side: float in [-1.0, 1.0]:
+		_street.tree_clearance.add(frame, AABB(Vector3(edge * side - 0.18, floor, 0.0),
+			Vector3(0.36, top - floor, 0.99)))
 		_mass.eased_box(Vector3(edge * side, (top + floor) * 0.5, 0.45),
 			Vector3(0.34, top - floor, 0.97), 0.052, M.WORN_LIME, wall.lightened(0.18))
 		var screen := side * width * 0.375
@@ -772,7 +1014,9 @@ func _threshold(x: float, width: float, rise: float) -> void:
 	_mass.eased_box(Vector3(x, rise * 0.63, 0.20), Vector3(width, rise * 0.75, 0.41), 0.012, M.CERAMIC, MORTAR)
 
 
-func _canopy(span: float, y: float, reach: float, tint: Color) -> void:
+func _canopy(frame: Transform3D, span: float, y: float, reach: float, tint: Color) -> void:
+	_street.tree_clearance.add(frame, AABB(Vector3(-span * 0.5 - 0.06, y - 0.41, 0.0),
+		Vector3(span + 0.12, 0.58, reach + 0.10)))
 	var half := span * 0.5
 	_mass.quad(Vector3(-half, y, reach), Vector3(half, y, reach),
 		Vector3(half, y + 0.20, -0.03), Vector3(-half, y + 0.20, -0.03), M.METAL, tint)

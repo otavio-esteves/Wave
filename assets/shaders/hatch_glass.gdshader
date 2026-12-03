@@ -63,6 +63,7 @@ void fragment() {
 	SPECULAR = 0.60;
 	METALLIC = 0.0;
 	bool front_pane = glass_position.z < -0.14 && abs(pane_normal.z) > 0.37;
+	bool rear_pane = glass_position.z > 0.84 && pane_normal.z > 0.30 && abs(pane_normal.x) < 0.24;
 	bool from_inside = windscreen_view && dot(local_incident, pane_normal) > 0.0;
 	if (from_inside && front_pane) {
 		vec3 bounce = reflect(normalize(local_incident), normalize(pane_normal));
@@ -93,7 +94,8 @@ void fragment() {
 		ALPHA = coverage;
 	} else {
 		vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, normal));
-		vec3 sky = reflected_sky(ray, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, uses_street_sky ? 1.35 : 1.6);
+		float blur = rear_pane ? 1.85 : 1.15;
+		vec3 sky = reflected_sky(ray, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, uses_street_sky ? blur : 1.6);
 		// Glancing views read the sky. Looking straight in still shows the cabin.
 		ALBEDO = vec3(0.16, 0.22, 0.22);
 		METALLIC = 0.29;
@@ -103,12 +105,13 @@ void fragment() {
 			// Laminated glass transmits the seat colours head-on. The reflected
 			// street gains weight as either surface is viewed at a glancing angle.
 			float fresnel = 0.044 + 0.956 * pow(1.0 - facing, 5.0);
-			ALBEDO = vec3(0.022, 0.044, 0.039);
+			ALBEDO = vec3(0.021, 0.030, 0.025);
 			METALLIC = 0.0;
 			// Two air/glass interfaces reflect. Tint and absorption grow
 			// towards the edge of the pane as the optical path lengthens.
 			float surfaces = 2.0 * fresnel / (1.0 + fresnel);
-			float absorption = 1.0 - exp(-0.16 / max(0.32, facing));
+			float tint = front_pane ? 0.11 : 0.18;
+			float absorption = 1.0 - exp(-tint / max(0.32, facing));
 			// The blend target is display-encoded in Compatibility. A dark seat
 			// behind a bright sky reflection needs the encoded reflection weight.
 			float coat = OUTPUT_IS_SRGB ? pow(surfaces, 0.72) : surfaces;
@@ -117,7 +120,7 @@ void fragment() {
 			ALPHA = FRONT_FACING ? coverage : 0.040 + 0.17 * surfaces;
 		}
 	}
-	if (glass_position.z > 0.84 && pane_normal.z > 0.30 && abs(pane_normal.x) < 0.24) {
+	if (rear_pane) {
 		float trace = rear_heater(glass_position);
 		ALBEDO = mix(ALBEDO, vec3(0.19, 0.092, 0.044), trace);
 		EMISSION *= 1.0 - trace;

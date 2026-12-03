@@ -3,6 +3,8 @@ extends SceneTree
 const STREET := "res://scenes/city/jabuticabeiras/drive_jabuticabeiras.tscn"
 const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
+const TreeClearance = preload("res://scripts/tools/street/tree_clearance.gd")
+const Bark = preload("res://assets/shaders/jabuticabeiras/bark.gdshader")
 const Leaves = preload("res://assets/shaders/jabuticabeiras/leaves.gdshader")
 const FixtureInput = preload("fixture_input.gd")
 const FixtureAudio = preload("fixture_audio.gd")
@@ -32,7 +34,11 @@ func _run() -> void:
 	var street := world.get_node("Street")
 	_car = world.get_node("PlayerCar")
 	await _frames(17)
-	_check(street.get_meta("street_length") == Layout.LENGTH and street.get_meta("facade_count") == 28, "the offline street and both frontages are packaged")
+	var chase_arm := world.get_node("ChaseCamera/SpringArm3D") as SpringArm3D
+	_check(chase_arm.rotation.y < -0.60 and Layout.SPAWN_STATION < 32.2,
+		"the driving camera starts behind the left quarter before the crossing")
+	_check(street.get_meta("street_length") == Layout.LENGTH, "the baked map uses the playable street length")
+	_check_coastal_frontage(street)
 	var glass := street.get_node_or_null("PadariaVitrine") as MeshInstance3D
 	var shelves := street.get_node_or_null("PadariaPrateleiras") as MeshInstance3D
 	_check(glass != null and shelves != null and glass.position.distance_to(shelves.position) > 1.0,
@@ -59,6 +65,8 @@ func _run() -> void:
 	var araucarias := street.find_children("Mata_Araucaria_*", "MultiMeshInstance3D", false, false)
 	_check(araucarias.size() >= 4, "the hillside packages the modeled araucaria groves")
 	_check_vegetation_visibility(street)
+	_check_tree_library(street)
+	_check_tree_clearance(street)
 	var stair_mural := street.get_node_or_null("MuralDaEscadaria") as MeshInstance3D
 	var mural_finish := stair_mural.get_active_material(0) as StandardMaterial3D if stair_mural != null else null
 	_check(mural_finish != null and mural_finish.albedo_texture != null,
@@ -70,24 +78,34 @@ func _run() -> void:
 	_check(_car.is_on_floor() and _car.surface_name == "asfalto", "the Gol starts on the asphalt")
 	_check(_supported(street.get_node("StreetSupport")), "both lanes and sidewalks have continuous support")
 	_check(_blocked(street.get_node("StreetObjects"), 2.4, -1.6)
-		and _blocked(street.get_node("StreetObjects"), 153.7, 158.0), "the street ends at visible colliders")
+		and _blocked(street.get_node("StreetObjects"), Layout.LENGTH - 1.4, Layout.LENGTH + 1.4),
+		"the nursery and the coastal gate bound both ends of the street")
+	_check(not _blocked(street.get_node("StreetObjects"), 152.0, 158.0),
+		"the coastal bend remains drivable through the old terrace")
+	var water := street.get_node_or_null("Baia") as MeshInstance3D
+	var verge := Layout.half_width(139.0) + Layout.SIDEWALK_WIDTH
+	var fence_ray := PhysicsRayQueryParameters3D.create(Layout.position_at(139.0, -verge + 0.6, 0.76),
+		Layout.position_at(139.0, -verge - 0.85, 0.76))
+	_check(water != null and water.global_position.y < Layout.grade(139.0) - 10.0
+		and street.get_world_3d().direct_space_state.intersect_ray(fence_ray).get("collider") == street.get_node("StreetObjects"),
+		"the timber fence follows the left sidewalk above the bay")
 	_check_frontage_contacts(street)
 	_check_graphics(world, street)
 
 	var stayed_on_road := true
 	var furthest := Layout.SPAWN_STATION
-	for tick in 1200:
+	for tick in 1650:
 		var point := Vector2(_car.global_position.x, _car.global_position.z)
 		var site := Layout.coordinates(point)
 		furthest = maxf(furthest, site.y)
-		if site.y > 147.0:
+		if site.y > 174.0:
 			break
 		stayed_on_road = stayed_on_road and _car.is_on_floor() and _car.surface_name == "asfalto"
 		var look_ahead := clampf(_car.get_speed_kmh() * 0.21 + 4.0, 6.0, 11.5)
 		var aim := Layout.position_at(site.y + look_ahead, Layout.SPAWN_OFFSET)
 		var heading := Vector2(-_car.global_basis.z.x, -_car.global_basis.z.z).normalized()
 		var steering := clampf(heading.angle_to(Vector2(aim.x, aim.z) - point) * 3.1, -1.0, 1.0)
-		var speed := lerpf(37.0, 14.0, smoothstep(130.0, 145.0, site.y))
+		var speed := lerpf(37.0, 14.0, smoothstep(160.0, 173.0, site.y))
 		var pedal := clampf((speed - _car.get_speed_kmh()) * 0.18, -1.0, 1.0)
 		Input.action_press("steer_left", maxf(-steering, 0.0))
 		Input.action_press("steer_right", maxf(steering, 0.0))
@@ -96,7 +114,9 @@ func _run() -> void:
 		await _frames(1)
 	for action in ["steer_left", "steer_right", "accelerate", "brake"]:
 		Input.action_release(action)
-	_check(furthest > 147.0 and stayed_on_road, "the Gol drives the uphill curve to the turning area")
+	_check(furthest > 174.0 and stayed_on_road and Layout.grade(50.0) - Layout.grade(155.0) > 6.0,
+		"the Gol follows the downhill coastal bend on asphalt")
+	_check(absf(chase_arm.rotation.y) < 0.02, "the departure orbit settles behind the moving car")
 
 	var hud := world.get_node("HUD")
 	hud.set_paused(true)
@@ -201,13 +221,170 @@ func _check_vegetation_visibility(street: Node) -> void:
 		"foliage retains the same cards as the camera approaches")
 
 
+func _check_tree_library(street: Node) -> void:
+	var trees := 0
+	var blossoms := 0
+	var fruiting := 0
+	var fused_trunks := 0
+	var placed := 0
+	var matching_materials := 0
+	var street_lit := 0
+	var shoot_colors := 0
+	var shaded_trees := 0
+	var mature := 0
+	var on_seaward_slope := 0
+	var stair_shade := false
+	const LIBRARY := "res://assets/models/trees/"
+	for file in DirAccess.get_files_at(LIBRARY):
+		if not file.ends_with(".scn"):
+			continue
+		trees += 1
+		var sample := (load(LIBRARY + file) as PackedScene).instantiate()
+		var canopy := sample.get_node("Copa") as MeshInstance3D
+		var wood := sample.get_node("Tronco") as MeshInstance3D
+		var bark_material := wood.material_override as ShaderMaterial
+		if bark_material != null and bark_material.shader == Bark and wood.mesh.get_surface_count() == 2:
+			var data := wood.mesh.surface_get_arrays(0)
+			var grain: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+			if (grain.size() == wood.mesh.surface_get_array_len(0)
+					and bark_material.get_shader_parameter("bark_albedo") is Texture2D
+					and bark_material.get_shader_parameter("bark_normal") is Texture2D
+					and bark_material.get_shader_parameter("bark_response") is Texture2D):
+				fused_trunks += 1
+		var material := canopy.material_override as ShaderMaterial
+		var id := file.trim_suffix(".scn").replace("-", "_")
+		var baked := street.find_child("crown_" + id + "_*", false, false) as MultiMeshInstance3D
+		var trunk := street.find_child("bark_" + id + "_*", false, false) as MultiMeshInstance3D
+		if material.get_shader_parameter("flowers"):
+			blossoms += 1
+		elif baked != null:
+			var size := _visible_tree_size(baked)
+			var frame: Transform3D = baked.transform * baked.multimesh.instance_transforms[0]
+			var location := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z))
+			if size.x >= 6.45 and size.y >= 4.5:
+				mature += 1
+			var road_height := Layout.grade(location.y)
+			if (location.y > 95.0 and location.x < -Layout.paving_edge(location.y)
+					and frame.origin.y < road_height - 0.65 and frame.origin.y + size.x > road_height + 4.0):
+				on_seaward_slope += 1
+			if absf(location.y - 32.0) < 2.0 and location.x > 0.0:
+				stair_shade = size.x > 7.8 and size.y > 5.0
+		if sample.has_node("Jabuticabas") and street.find_child("fruit_" + id + "_*", false, false) != null:
+			fruiting += 1
+		if baked != null and trunk != null:
+			placed += 1
+		if baked != null and trunk != null and baked.multimesh.mesh.surface_get_array_len(0) == canopy.mesh.surface_get_array_len(0):
+			var shoots = canopy.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+			if shoots is PackedVector2Array and shoots == baked.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]:
+				shoot_colors += 1
+			var finish := baked.material_override as ShaderMaterial
+			if finish.get_shader_parameter("has_street_light"):
+				street_lit += 1
+			var baked_bark := trunk.material_override as ShaderMaterial
+			if (baked_bark != null and finish.get_shader_parameter("has_canopy_light") and baked_bark.get_shader_parameter("has_canopy_light")
+					and _has_canopy_light(baked.multimesh.mesh) and _has_canopy_light(trunk.multimesh.mesh)):
+				shaded_trees += 1
+			if (finish.get_shader_parameter("leaf_spray") == material.get_shader_parameter("leaf_spray")
+					and material.get_shader_parameter("branch_spray") is Texture2D
+					and finish.get_shader_parameter("branch_spray") == material.get_shader_parameter("branch_spray")
+					and baked_bark != null and baked_bark.shader == Bark and bark_material != null
+					and baked_bark.get_shader_parameter("bark_albedo") == bark_material.get_shader_parameter("bark_albedo")
+					and baked_bark.get_shader_parameter("bark_normal") == bark_material.get_shader_parameter("bark_normal")
+					and baked_bark.get_shader_parameter("bark_response") == bark_material.get_shader_parameter("bark_response")):
+				matching_materials += 1
+		sample.free()
+	_check(trees == 15 and blossoms == 3, "the library contains twelve jabuticabeiras and three flowering ipês")
+	_check(placed == trees and fruiting == 4, "all library trees and four fruit sets are baked into the street")
+	_check(matching_materials == trees, "planted crowns and trunks carry their original botanical material maps")
+	_check(street_lit == trees, "every planted crown receives the street lighting volume")
+	_check(shaded_trees == trees, "sunlight filters through each planted crown onto the leaves and wood")
+	_check(shoot_colors == 15, "the street preserves the library's shoot colors in every canopy")
+	_check(fused_trunks == 15, "all fifteen models package fused bark, grain coordinates and lighting response maps")
+	_check(stair_shade and mature >= 8, "a mature tree shades the staircase and full crowns frame the neighborhood")
+	_check(on_seaward_slope == 3, "three jabuticabeiras grow below the coastal railing with the bay visible above")
+
+
+func _has_canopy_light(mesh: Mesh) -> bool:
+	var data = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+	if not data is PackedByteArray or data.size() != 4 * mesh.surface_get_array_len(0):
+		return false
+	var low := 255
+	var high := 0
+	for i in range(0, data.size(), 4):
+		low = mini(low, data[i])
+		high = maxi(high, data[i])
+	return high - low > 40
+
+
+func _visible_tree_size(tree: MultiMeshInstance3D) -> Vector2:
+	var frame: Transform3D = tree.transform * tree.multimesh.instance_transforms[0]
+	var station := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z)).y
+	var across := Layout.right(station)
+	var arrays := tree.multimesh.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var height := 0.0
+	var left := INF
+	var right := -INF
+	for index in indices:
+		var point := frame.basis * points[index]
+		var x := across.dot(Vector2(point.x, point.z))
+		left = minf(left, x)
+		right = maxf(right, x)
+		height = maxf(height, point.y)
+	return Vector2(height, right - left)
+
+
+func _check_tree_clearance(street: Node) -> void:
+	var obstacles: Array[Dictionary] = []
+	obstacles.assign(street.get_meta("tree_clearance_volumes", []))
+	var structures := TreeClearance.new()
+	structures.capture_architecture(street)
+	var tested := 0
+	var background_trees := 0
+	var bay_is_open := true
+	var intrusions := PackedStringArray()
+	for node in street.get_children():
+		if not node is MultiMeshInstance3D:
+			continue
+		var label := String(node.name)
+		var detailed := label.begins_with("crown_") or label.begins_with("bark_") or label.begins_with("fruit_")
+		if not detailed and not label.begins_with("distant_") and not label.begins_with("Mata_"):
+			continue
+		var mesh: Mesh = node.multimesh.mesh
+		var bounds := mesh.get_aabb()
+		var parts: Array[AABB] = []
+		if label.begins_with("crown_"):
+			parts = TreeClearance.mesh_bounds(mesh, TreeClearance.SPRAY_INDICES)
+		elif label.begins_with("distant_crown_"):
+			parts = TreeClearance.mesh_bounds(mesh, 6)
+			background_trees += node.multimesh.instance_count
+		elif detailed or label.begins_with("distant_bark_"):
+			parts = TreeClearance.mesh_bounds(mesh)
+		for placement: Transform3D in node.multimesh.instance_transforms:
+			tested += 1
+			var frame: Transform3D = node.transform * placement
+			if label.begins_with("distant_crown_"):
+				var site := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z))
+				if site.x < 0.0 and site.y >= 90.0:
+					bay_is_open = false
+			if (not TreeClearance.avoids(obstacles, frame, bounds, parts)
+					or not structures.clears_architecture(frame, bounds, parts)):
+				intrusions.append(label)
+	var description := "%d tree mesh placements clear the building volumes and rendered masonry" % tested
+	if not intrusions.is_empty():
+		description += " (intersections in %s)" % ", ".join(intrusions)
+	_check(obstacles.size() >= 60 and tested >= 30 and intrusions.is_empty(), description)
+	_check(background_trees == 33 and bay_is_open, "the inland groves leave the coastal view open")
+
+
 func _check_graphics(world: Node, street: Node) -> void:
 	var settings := root.get_node("WaveSettings")
 	var sun := world.get_node("Sun") as DirectionalLight3D
 	var environment: Environment = world.get_node("WorldEnvironment").environment
 	var panorama := (environment.sky.sky_material as ShaderMaterial).get_shader_parameter("clouds") as Texture2D
 	var pavement: ShaderMaterial = street.get_node("Pavement_0_32").mesh.surface_get_material(0)
-	_check(panorama != null and panorama.resource_path.ends_with("ceu-diurno-da-serra.png")
+	_check(panorama != null and panorama.resource_path.ends_with("ceu-velado-da-serra.png")
 		and panorama == pavement.get_shader_parameter("street_sky"),
 		"the sky and wet road use the same daylight panorama")
 	var asphalt := pavement.get_shader_parameter("albedo_map") as Texture2D
@@ -219,6 +396,10 @@ func _check_graphics(world: Node, street: Node) -> void:
 		and pavement.get_shader_parameter("has_road_finishes")
 		and pavement.get_shader_parameter("road_finishes_normal") is Texture2D,
 		"wear, trench repairs, concrete and gutter sediment share their finished atlas")
+	var sidewalk: ShaderMaterial = street.get_node("Pavement_6_32").mesh.surface_get_material(0)
+	var stones := sidewalk.get_shader_parameter("mosaic_stones") as Texture2D
+	_check(stones != null and stones.get_image().has_mipmaps(),
+		"the Portuguese pavement packages its stone pattern and bevels with distance filtering")
 	var body := world.get_node("PlayerCar/Visuals/Body") as MeshInstance3D
 	var wheel := world.get_node("PlayerCar/Visuals/RearRight/Wheel") as MeshInstance3D
 	_check(body.mesh.resource_path.ends_with("body_street.res") and wheel.mesh.resource_path.ends_with("wheel_street.res"),
@@ -241,7 +422,7 @@ func _check_graphics(world: Node, street: Node) -> void:
 	_check(enamel != null and enamel.get_shader_parameter("sky_panorama") == panorama
 		and enamel.get_shader_parameter("street_radiance") == preload("res://assets/textures/hatch_1000/reflexos-da-rua.jpg")
 		and enamel.get_shader_parameter("street_light_volume") == pavement.get_shader_parameter("street_light_volume")
-		and is_equal_approx(lens.base_fov, 67.0),
+		and is_equal_approx(lens.base_fov, 61.0),
 		"the daylight car finish and closer driving lens are active on the street")
 	var surface_bake: Texture2D = pavement.get_shader_parameter("surface_bake")
 	_check(surface_bake != null and surface_bake.get_width() > 0, "the street packages its offline surface lighting")
@@ -258,12 +439,16 @@ func _check_graphics(world: Node, street: Node) -> void:
 	var nursery: Texture2D = sky.get_shader_parameter("nursery_hills")
 	_check(valley != null and nursery != null and panorama != null, "the street packages both horizons and the daylight sky")
 
+	var bark_node := street.find_child("bark_jabuticabeira_aberta_*", false, false) as MultiMeshInstance3D
+	var bark := bark_node.material_override as ShaderMaterial
 	settings.set_graphics_preset("economy")
+	var economy_bark: bool = not bark.get_shader_parameter("use_relief")
 	_check(not sun.shadow_enabled and pavement.get_shader_parameter("use_baked_shadow")
 		and not pavement.get_shader_parameter("project_car_shadow")
 		and not pavement.get_shader_parameter("material_detail") and not environment.ssao_enabled and not root.use_occlusion_culling,
 		"economy uses baked shadows without the detail pass")
 	settings.set_graphics_preset("high")
+	_check(economy_bark and bark.get_shader_parameter("use_relief"), "graphics presets control bark relief")
 	var caster := street.find_children("Alvenaria_*", "MeshInstance3D", false, false).front() as MeshInstance3D
 	_check(sun.shadow_enabled and not pavement.get_shader_parameter("use_baked_shadow")
 		and not pavement.get_shader_parameter("project_car_shadow") and environment.ssao_enabled
@@ -284,6 +469,29 @@ func _check_graphics(world: Node, street: Node) -> void:
 		and pavement.get_shader_parameter("project_car_shadow"),
 		"balanced restores MSAA and baked sunlight with the projected Gol shadow")
 	settings.set_graphics_preset("economy")
+
+
+func _check_coastal_frontage(street: Node3D) -> void:
+	var left_vista := true
+	var right_verandas := 0
+	var final_villa := false
+	var row_houses := [false, false]
+	for contact: CollisionShape3D in street.get_node("ColisoesDasFachadas").get_children():
+		var shape := contact.shape as ConcavePolygonShape3D
+		var site := Layout.coordinates(Vector2(contact.position.x, contact.position.z))
+		if absf(site.x) > 14.0 or shape == null:
+			continue
+		if site.x < 0.0 and site.y > 97.0 and site.y < Layout.LENGTH - 1.0:
+			left_vista = false
+		elif site.y > 32.0 and site.y < 48.0:
+			row_houses[int(site.x > 0.0)] = true
+		elif site.x > 0.0 and site.y > 95.0 and site.y <= Layout.LENGTH:
+			var projection := shape.get_debug_mesh().get_aabb().end.z
+			if projection > 3.0:
+				right_verandas += 1
+				final_villa = final_villa or (site.y > 158.0 and site.y < 178.0)
+	_check(row_houses.all(func(present: bool) -> bool: return present), "both rows of townhouses line the street past the stairs")
+	_check(left_vista and right_verandas >= 2 and final_villa, "the coastal bend opens to the left and has recessed veranda houses with walled gardens on the right")
 
 
 func _check_frontage_contacts(street: Node3D) -> void:
@@ -352,7 +560,7 @@ func _check_frontage_contacts(street: Node3D) -> void:
 
 func _supported(ground: StaticBody3D) -> bool:
 	var space := ground.get_world_3d().direct_space_state
-	for station in range(4, 154, 3):
+	for station in range(4, int(Layout.LENGTH), 3):
 		var edge := Layout.half_width(station)
 		for offset: float in [-edge - 1.12, -1.63, 1.63, edge + 1.12]:
 			var point := Layout.position_at(station, offset)

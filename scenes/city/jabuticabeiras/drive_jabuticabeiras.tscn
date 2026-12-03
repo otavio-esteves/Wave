@@ -6,15 +6,17 @@
 [ext_resource type="PackedScene" path="res://scenes/cars/chase_camera.tscn" id="4_camera"]
 [ext_resource type="PackedScene" path="res://scenes/ui/jabuticabeiras_hud.tscn" id="5_hud"]
 [ext_resource type="Shader" path="res://assets/shaders/jabuticabeiras/afternoon_sky.gdshader" id="7_sky"]
-[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png" id="8_clouds"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png" id="8_clouds"]
 [ext_resource type="Script" path="res://scripts/vehicle/impact_audio.gd" id="9_impacts"]
 [ext_resource type="Script" path="res://scripts/vehicle/tire_effects.gd" id="10_tires"]
-[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/vale-da-serra.png" id="11_valley"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/baia-do-mirante.png" id="11_valley"]
 [ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/morro-do-viveiro.png" id="12_nursery"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png" id="13_cumulus"]
 
 [sub_resource type="ShaderMaterial" id="daylight"]
 shader = ExtResource("7_sky")
 shader_parameter/clouds = ExtResource("8_clouds")
+shader_parameter/cumulus = ExtResource("13_cumulus")
 shader_parameter/valley = ExtResource("11_valley")
 shader_parameter/nursery_hills = ExtResource("12_nursery")
 
@@ -28,25 +30,25 @@ resource_local_to_scene = true
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.71, 0.80, 0.93, 1)
-ambient_light_energy = 0.52
+ambient_light_color = Color(0.82, 0.85, 0.88, 1)
+ambient_light_energy = 0.60
 ambient_light_sky_contribution = 0.0
 reflected_light_source = 1
 tonemap_mode = 4
 tonemap_exposure = 1.02
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.63, 0.76, 0.88, 1)
+fog_light_color = Color(0.80, 0.79, 0.74, 1)
 fog_light_energy = 0.85
 fog_sun_scatter = 0.08
-fog_depth_begin = 49.0
-fog_depth_end = 298.0
+fog_depth_begin = 65.0
+fog_depth_end = 500.0
 fog_sky_affect = 0.0
 ssao_radius = 0.72
 ssao_intensity = 1.15
 adjustment_enabled = true
-adjustment_saturation = 1.09
-adjustment_contrast = 1.045
+adjustment_saturation = 1.00
+adjustment_contrast = 1.025
 adjustment_brightness = 1.01
 
 [node name="DriveJabuticabeiras" type="Node3D"]
@@ -58,8 +60,8 @@ world_title = "RUA DAS JABUTICABEIRAS"
 environment = SubResource("street_environment")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-light_color = Color(1, 0.94, 0.80, 1)
-light_energy = 1.58
+light_color = Color(1, 0.937, 0.842, 1)
+light_energy = 1.50
 shadow_enabled = true
 shadow_bias = 0.065
 shadow_normal_bias = 1.15
@@ -79,12 +81,15 @@ road_car_tuning = true
 
 [node name="ChaseCamera" parent="." instance=ExtResource("4_camera")]
 extended_views = true
-distance = 6.50
-height = 1.65
-target_height = 0.86
-base_fov = 67.0
-speed_fov = 9.0
+departure_angle_degrees = -42.5
+chase_screen_height = 0.61
+distance = 7.05
+height = 2.40
+target_height = 0.74
+base_fov = 61.0
+speed_fov = 6.0
 corner_look_time = 0.27
+corner_pan_strength = 0.34
 
 [node name="HUD" parent="." instance=ExtResource("5_hud")]
 

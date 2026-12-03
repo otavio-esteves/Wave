@@ -3,7 +3,6 @@ extends Node3D
 enum View { CHASE, HOOD, COCKPIT, BUMPER, HIGH_CHASE }
 
 const CHASE_SUBJECT_HEIGHT := 0.42
-const CHASE_SCREEN_HEIGHT := 0.718
 const REAR_BUMPER := Vector3(0.0, -0.208, 1.786)
 const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
 const COCKPIT_FOV := 87.0
@@ -46,8 +45,12 @@ var _head_angles := Vector2.ZERO
 var _fov_wide := 0.0
 var _view_fov := 0.0
 var _drift_follow := 0.0
+var _departure := 0.0
+var _departure_origin := Vector2.ZERO
 
 @export var extended_views := false
+@export_range(0.0, 1.0) var chase_screen_height := 0.718
+@export_range(-90.0, 90.0) var departure_angle_degrees := 0.0
 @export var distance: float = 7.0
 @export var height: float = 2.8
 @export var target_height: float = 0.8
@@ -59,6 +62,7 @@ var _drift_follow := 0.0
 @export var look_return_delay: float = 1.2
 @export var look_return_speed: float = 2.2
 @export var corner_look_time := 0.24
+@export_range(0.0, 1.0) var corner_pan_strength := 1.0
 @export var horizon_lift := 0.055
 @export var cockpit_eye := Cockpit.DRIVER_EYE
 
@@ -120,6 +124,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _add_look(motion: Vector2) -> void:
+	look_offset.x += deg_to_rad(departure_angle_degrees) * _departure
+	_departure = 0.0
 	look_offset.x = wrapf(look_offset.x + motion.x, -PI, PI)
 	look_offset.y = clampf(look_offset.y + motion.y, -0.55, 0.24)
 	_look_idle = look_return_delay
@@ -130,6 +136,8 @@ func _update_look(delta: float) -> void:
 	if get_window().has_focus() or DisplayServer.get_name() == "headless":
 		stick = Input.get_vector("camera_look_left", "camera_look_right", "camera_look_up", "camera_look_down", 0.18)
 	if Input.is_action_just_pressed("camera_center"):
+		look_offset.x += deg_to_rad(departure_angle_degrees) * _departure
+		_departure = 0.0
 		_look_idle = 0.0
 	elif stick.length_squared() > 0.0:
 		_add_look(-stick * stick_look_speed * delta)
@@ -149,6 +157,7 @@ func _physics_process(delta: float) -> void:
 	if switch_view:
 		view = ((view + 1) % (5 if extended_views else 2)) as View
 	if view != _previous_view:
+		_departure = 0.0
 		look_offset = Vector2.ZERO
 		_look_idle = 0.0
 		_focus = Vector2.ZERO
@@ -173,6 +182,7 @@ func _physics_process(delta: float) -> void:
 	var jolt := sin(_impact_phase) * _impact
 	var rear_view := Input.is_action_pressed("camera_back")
 	if rear_view != _rear_view:
+		_departure = 0.0
 		_rear_view = rear_view
 		_camera_cut = true
 		_arm_distance = -1.0
@@ -194,6 +204,9 @@ func _physics_process(delta: float) -> void:
 	var manual_look := look_offset.length_squared() > 0.0001 or _rear_view
 	var look_weight := _automatic_look if extended_views else float(not manual_look)
 	var vehicle_position := target.global_position
+	if _departure > 0.0:
+		var driven := _departure_origin.distance_to(Vector2(vehicle_position.x, vehicle_position.z))
+		_departure = minf(_departure, 1.0 - smoothstep(0.30, 7.0, driven))
 	var focus_yaw := 0.0
 	var anticipation := Vector3.ZERO
 	var travel_direction := Vector3.ZERO
@@ -352,12 +365,12 @@ func _frame_chase_subject() -> void:
 	var vertical_extent := tan(deg_to_rad(camera.fov * 0.5)) / maxf(aspect, 0.01)
 	# Maintain the car's vertical screen position as the collision arm moves.
 	# The target is slightly higher in the exploration view to show near ground.
-	var screen_height := CHASE_SCREEN_HEIGHT if view == View.CHASE else 0.68
+	var screen_height := lerpf(chase_screen_height, 0.65, _departure) if view == View.CHASE else 0.68
 	var subject_angle := atan(vertical_extent * (2.0 * screen_height - 1.0))
 	var composition := atan(subject.y / depth) + subject_angle
 	var pitch := clampf(composition, -0.13, 0.23) * _automatic_look
 	var yaw := clampf(-atan2(subject.x, depth), -0.12, 0.12) * _automatic_look
-	var glance := clampf(_focus.x + yaw, -0.153, 0.153)
+	var glance := clampf(_focus.x * corner_pan_strength + yaw, -0.153, 0.153)
 	var minimum_arm := arm.spring_length * 0.76
 	var open_view := smoothstep(REAR_BODY_CLEARANCE, minimum_arm, _arm_distance)
 	var uphill_limit := atan(vertical_extent * 0.53) - subject_angle
@@ -370,19 +383,24 @@ func _frame_chase_subject() -> void:
 		bumper = bumper.rotated(Vector3.UP, -glance)
 		var bottom_pitch := atan2(bumper.y, maxf(-bumper.z, 0.25)) + atan(vertical_extent * 0.92)
 		pitch = lerpf(pitch, minf(pitch, bottom_pitch), full_arm)
-	camera.rotation = Vector3(pitch, glance, 0.011 * _chase_jolt)
+	camera.rotation = Vector3(pitch, glance + _departure * 0.12, 0.011 * _chase_jolt)
 
 
 func _update_arm(speed_ratio: float) -> void:
 	var horizontal_distance := distance + (2.65 if view == View.HIGH_CHASE else 0.0) + speed_ratio * 0.58 + _load + _drift_follow * 0.53
 	var vertical_distance := height + (2.1 if view == View.HIGH_CHASE else 0.0) - target_height - speed_ratio * 0.29 + _drift_follow * 0.19
+	horizontal_distance = lerpf(horizontal_distance, 6.59, _departure)
+	vertical_distance = lerpf(vertical_distance, 2.66 - target_height, _departure)
 	arm.spring_length = Vector2(horizontal_distance, vertical_distance).length()
 	arm.rotation.x = -atan2(vertical_distance, horizontal_distance) + look_offset.y
 	# Rear view remains a direct switch; the orbit resumes when released.
-	arm.rotation.y = PI if _rear_view else look_offset.x
+	arm.rotation.y = PI if _rear_view else look_offset.x + _departure * deg_to_rad(departure_angle_degrees)
 
 
 func snap_to_target() -> void:
+	_departure_origin = Vector2(target.global_position.x, target.global_position.z)
+	var at_start := target.global_position.distance_squared_to(target.spawn_transform.origin) < 1.0
+	_departure = float(extended_views and at_start and not is_zero_approx(departure_angle_degrees))
 	view = View.CHASE
 	_previous_view = View.CHASE
 	_camera_cut = extended_views

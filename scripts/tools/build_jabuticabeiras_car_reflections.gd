@@ -5,7 +5,7 @@ extends SceneTree
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const OUTPUT := "res://assets/textures/hatch_1000/reflexos-da-rua.jpg"
 const IRRADIANCE := "res://assets/textures/hatch_1000/luz-da-cabine.png"
-const STATIONS := [13.0, 33.0, 53.0, 73.0, 93.0, 113.0, 133.0, 153.0]
+const STATIONS := [13.0, 37.0, 61.0, 85.0, 109.0, 133.0, 157.0, 181.0]
 const ATLAS_COLUMNS := 2
 const ATLAS_ROWS := 4
 const FACE_SIZE := 512

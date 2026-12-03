@@ -4,7 +4,7 @@ const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
 const Architecture = preload("res://scripts/tools/build_jabuticabeiras_architecture.gd")
 const M = Masonry.Finish
 const GLASS = preload("res://assets/shaders/jabuticabeiras/greenhouse_glass.gdshader")
-const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-diurno-da-serra.png")
+const CLOUDS = preload("res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png")
 const BRICK := Color("aa8872")
 const BASALT := Color("777a70")
 const BASE := Color("adab97")
@@ -114,6 +114,7 @@ func _arch_to_wall(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color)
 
 
 func _glasshouse(center: Vector3) -> void:
+	_street.tree_clearance.add(_frame, AABB(center + Vector3(-3.39, 0, -3.95), Vector3(6.78, 4.2, 7.90)))
 	var pane := ShaderMaterial.new()
 	pane.resource_name = "VidroAntigoViveiro"
 	pane.shader = GLASS
