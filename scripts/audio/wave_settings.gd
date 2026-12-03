@@ -84,14 +84,15 @@ func reload_settings() -> void:
 		volumes[bus] = value
 		_apply_volume(bus, value)
 	var graphics_defaults := GRAPHICS_DEFAULTS.duplicate()
-	# Start conservatively on the supported integrated GPU. Existing configs
-	# retain the Legacy fallbacks, including files containing only audio values.
+	# New desktop profiles see the authored materials and baked daylight at 720p.
+	# Older profiles, including audio-only ones, retain their original fallbacks.
 	if result == ERR_FILE_NOT_FOUND:
-		graphics_defaults.merge(GRAPHICS_PRESETS["economy"], true)
+		var initial_preset := "economy" if OS.has_feature("mobile") else "medium"
+		graphics_defaults.merge(GRAPHICS_PRESETS[initial_preset], true)
 	for key: String in graphics_defaults:
 		# Older settings coupled material detail to MSAA; migrate that look once.
 		var fallback: Variant = graphics_defaults[key]
-		if key == "material_detail":
+		if key == "material_detail" and result == OK:
 			var old_aa: Variant = config.get_value("graphics", "antialiasing", false)
 			fallback = old_aa if old_aa is bool else false
 		var stored: Variant = config.get_value("graphics", key, fallback)

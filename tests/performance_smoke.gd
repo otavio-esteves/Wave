@@ -87,6 +87,9 @@ func _run() -> void:
 		_check(first_segment.frames == 2 and is_equal_approx(first_segment.duration_seconds, 0.11) and is_equal_approx(first_segment.slowest_frame_ms, 100.0), "the ending frame and its hitch are included at the original route boundary")
 		_check(next_segment.frames == 1 and is_equal_approx(next_segment.duration_seconds, 0.015) and is_equal_approx(next_segment.capture_started_unix_seconds, 100.11), "the next segment starts at the same boundary and retains its own frames")
 	var settings := root.get_node("WaveSettings")
+	if not FileAccess.file_exists(settings.SETTINGS_PATH):
+		var fresh_preset := "economy" if OS.has_feature("mobile") else "medium"
+		_check(settings.get_graphics_preset() == fresh_preset, "a fresh profile uses the complete initial graphics preset")
 	var config := ConfigFile.new()
 	config.set_value("graphics", "resolution", "1600x900")
 	config.set_value("graphics", "shadows", true)
