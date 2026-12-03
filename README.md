@@ -1,6 +1,6 @@
 # Wave
 
-Jogo de direção na **Rua das Jabuticabeiras**, uma subida de 156 m entre a Padaria Ipê e o mirante. O Gol 1000 começa em frente à padaria. A pista tem dois sentidos e se alarga nas pontas para a manobra de retorno.
+Jogo de direção na **Rua das Jabuticabeiras**, uma descida de cerca de 214 m, medida pelo centro da pista, do casario até a curva da baía. O Gol 1000 começa junto à faixa da escadaria. A pista tem dois sentidos e se alarga nas pontas para a manobra de retorno.
 
 ## Dirigir
 
@@ -22,7 +22,7 @@ Abra `project.godot` na Godot **4.7.2** e pressione **F5**. Para entrar na cabin
 
 Na cabine, segure **C** ou **Triângulo** para olhar pelo vidro traseiro. Ao soltar, a vista retorna ao volante.
 
-Em **Pausa → Gráficos**, o preset **Qualidade** usa 1080p fixo, MSAA 2× e sombras solares em tempo real. A resolução 3D adaptativa é opcional e pode reduzir a escala até 67% do alvo. Com as sombras solares em tempo real desativadas, a rua reaproveita as sombras pré-calculadas. **F4** registra o tempo dos quadros e a resolução interna em `user://performance`.
+Novos perfis de desktop começam em **Equilibrado**, com os materiais detalhados e as sombras da rua em 720p. Em **Pausa → Gráficos**, o preset **Qualidade** usa 1080p fixo, MSAA 2× e sombras solares em tempo real. A resolução 3D adaptativa é opcional e pode reduzir a escala até 67% do alvo. Com as sombras solares em tempo real desativadas, a rua reaproveita as sombras pré-calculadas. **F4** registra o tempo dos quadros e a resolução interna em `user://performance`.
 
 O jogo usa o renderizador Compatibility e a física Jolt. Para abrir a partir de uma cópia nova pelo terminal, importe os recursos na raiz do projeto e inicie o jogo.
 
@@ -33,7 +33,7 @@ godot --path .
 
 ## Construir e testar
 
-Para comparar o desempenho no Linux, rode o percurso automático com uma janela visível. O Gol parte do metro 13, busca 41 km/h e mede o trecho entre os metros 34 e 130. O exemplo abre a cabine no preset médio e grava o JSON e os CSVs na pasta temporária indicada no terminal. Repita com o mesmo preset, câmera e resolução. Os presets aceitos são `economy`, `legacy`, `medium` e `high`. Use `--view=0` para a câmera externa ou `--fullscreen` para tela cheia.
+Para comparar o desempenho no Linux, rode o percurso automático com uma janela visível. O Gol parte junto à faixa, busca 41 km/h e mede o trecho entre as estações 34 e 160 do traçado. O exemplo abre a cabine no preset médio e grava o JSON e os CSVs na pasta temporária indicada no terminal. Repita com o mesmo preset, câmera e resolução. Os presets aceitos são `economy`, `legacy`, `medium` e `high`. Use `--view=0` para a câmera externa ou `--fullscreen` para tela cheia.
 
 ```sh
 wave_bench_data=$(mktemp -d)
