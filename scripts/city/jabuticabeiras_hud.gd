@@ -18,6 +18,7 @@ var _diagnostic_timer: float = 0.0
 func _ready() -> void:
 	resume_button.pressed.connect(func() -> void: set_paused(false))
 	$Overlay/PauseMenu/Center/Buttons/Reset.pressed.connect(_reset_car)
+	$Overlay/PauseMenu/Center/Buttons/MainMenu.pressed.connect(_return_to_menu)
 	$Overlay/PauseMenu/Center/Buttons/Exit.pressed.connect(WaveSettings.quit_game)
 	$Overlay/PauseMenu/Center/Buttons/Audio.pressed.connect(_open_audio)
 	audio_options.closed.connect(_close_audio)
@@ -106,6 +107,12 @@ func _close_audio() -> void:
 func _reset_car() -> void:
 	car.reset_car()
 	set_paused(false)
+
+
+func _return_to_menu() -> void:
+	var tree := get_tree()
+	if tree.change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene")) == OK:
+		tree.paused = false
 
 
 func _refresh_diagnostics() -> void:

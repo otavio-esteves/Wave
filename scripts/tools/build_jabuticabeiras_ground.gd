@@ -4,7 +4,9 @@ const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const RoadSurface = preload("res://scripts/tools/build_jabuticabeiras_road_surface.gd")
 const FINISH = preload("res://assets/shaders/jabuticabeiras/pavement.gdshader")
 const ASPHALT = preload("res://assets/textures/jabuticabeiras/asfalto-brita-diurno.png")
+const ASPHALT_NORMAL = preload("res://assets/textures/jabuticabeiras/asfalto-brita-normal.jpg")
 const ROAD_FINISHES = preload("res://assets/textures/jabuticabeiras/materiais-da-pista.png")
+const ROAD_NORMALS = preload("res://assets/textures/jabuticabeiras/materiais-da-pista-normal.jpg")
 const CONCRETE = preload("res://assets/textures/neighborhood/limestone-albedo.res")
 const CONCRETE_NORMAL = preload("res://assets/textures/neighborhood/limestone-normal.res")
 const GRASS = preload("res://assets/textures/jabuticabeiras/grama-do-largo.png")
@@ -33,18 +35,17 @@ var _support := PackedVector3Array()
 
 func build(parent: Node3D) -> void:
 	_finishes.assign([
-		_finish("Asfalto", ASPHALT, RoadSurface.relief_for(ASPHALT, 1.64), Color("cbc8c2"), 0.235, 0),
-		_finish("Calcada", CONCRETE, CONCRETE_NORMAL, Color("a99f8e"), 0.61, 1),
-		_finish("MeioFio", CONCRETE, CONCRETE_NORMAL, Color("948d80"), 0.70, 2),
+		_finish("Asfalto", ASPHALT, ASPHALT_NORMAL, Color("cbc8c2"), 0.92, 0),
+		_finish("Calcada", CONCRETE, CONCRETE_NORMAL, Color("c9bda9"), 0.61, 1),
+		_finish("MeioFio", CONCRETE, CONCRETE_NORMAL, Color("b2a898"), 0.70, 2),
 		_finish("Terreno", GRASS, RoadSurface.relief_for(GRASS, 1.05, 512), Color("c0c4aa"), 0.54, 3),
 		_finish("Acessos", PAVERS, CONCRETE_NORMAL, Color("aba194"), 0.36, 4),
 		_finish("Basalto", BASALT, CONCRETE_NORMAL, Color("cbc2ac"), 0.63, 5),
 		_finish("PedraPortuguesa", CONCRETE, CONCRETE_NORMAL, Color.WHITE, 0.82, 6),
 	])
-	var road_normal := RoadSurface.relief_for(ROAD_FINISHES, 1.37)
 	for kind: int in [0, 1, 2]:
 		_finishes[kind].set_shader_parameter("road_finishes", ROAD_FINISHES)
-		_finishes[kind].set_shader_parameter("road_finishes_normal", road_normal)
+		_finishes[kind].set_shader_parameter("road_finishes_normal", ROAD_NORMALS)
 		_finishes[kind].set_shader_parameter("has_road_finishes", true)
 	_finishes[3].set_shader_parameter("woodland_map", WOODLAND)
 	_finishes[6].set_shader_parameter("mosaic_stones", RoadSurface.mosaic_stones())
@@ -105,7 +106,9 @@ func _finish_at(band: int, station: float) -> int:
 		return 3
 	if band in [7, 10] and (station < 10.0 or station >= Layout.LENGTH - 9.0 or (station >= 11.0 and station < 34.0)):
 		return 5
-	if band in [4, 13] and ((station >= 10.0 and station < 38.0) or (station >= 49.0 and station < 64.0) or station >= Layout.LENGTH - 11.0):
+	# The cut-stone promenade follows the commercial block and the
+	# waterfront. The residential side retains its separate concrete slabs.
+	if (band in [4, 13] and station >= 9.0 and station < 90.0) or (band == 4 and station >= 95.0):
 		return 6
 	if band == 3 and (station < 9.0 or (station >= 22.0 and station < 31.0)
 			or (station >= 50.0 and station < 63.0)):
@@ -215,9 +218,9 @@ func _curb_stones(parent: Node3D) -> void:
 				var end_bevel := _curb_piece_row(far - 0.029, side, change, 1.0)
 				var last := _curb_piece_row(far - 0.010, side, change, 0.42)
 				var color := Color("afa89b").lerp(Color("f3ede0"), random.randf_range(0.41, 0.82))
-				_curb_span(surface, first, bevel, color.darkened(0.19))
+				_curb_span(surface, first, bevel, color.darkened(0.07))
 				_curb_span(surface, bevel, end_bevel, color)
-				_curb_span(surface, end_bevel, last, color.darkened(0.19))
+				_curb_span(surface, end_bevel, last, color.darkened(0.07))
 				station = far
 		surface.generate_tangents()
 		surface.index()
@@ -232,11 +235,16 @@ func _curb_stones(parent: Node3D) -> void:
 func _curb_piece_row(station: float, side: float, variation: float, height: float) -> PackedVector3Array:
 	var row := PackedVector3Array()
 	var width := Layout.half_width(station)
-	var profile := [Vector2(0.020, 0.007), Vector2(0.062, 0.015), Vector2(0.146, 0.034),
-		Vector2(0.177, 0.026), Vector2(0.221, 0.010)]
+	var top := _curb_rise(station, LEFT_APRONS if side < 0.0 else RIGHT_APRONS)
+	var cap := top + 0.004 + height * 0.002
+	var profile := [
+		Vector2(0.002, 0.003), Vector2(0.015, cap * 0.78),
+		Vector2(0.027, cap - 0.008), Vector2(0.043, cap),
+		Vector2(0.161, cap + 0.002), Vector2(0.179, maxf(cap - 0.004, surface_lift(station, side * (width + 0.179)) + 0.002)),
+	]
 	for sample: Vector2 in profile:
-		var offset := (width + sample.x + variation) * side
-		row.append(Vector3(offset, station, surface_lift(station, offset) + sample.y * height + 0.003))
+		var offset := (width + sample.x + variation * 0.29) * side
+		row.append(Vector3(offset, station, sample.y))
 	if side < 0.0:
 		row.reverse()
 	return row
@@ -244,7 +252,7 @@ func _curb_piece_row(station: float, side: float, variation: float, height: floa
 
 func _curb_span(surface: SurfaceTool, front: PackedVector3Array, back: PackedVector3Array, color: Color) -> void:
 	for point in front.size() - 1:
-		var shade := color.darkened(0.13 if point in [0, 3] else 0.0).srgb_to_linear()
+		var shade := color.darkened(0.10 if point == 0 else 0.0).srgb_to_linear()
 		var samples := [front[point], back[point], back[point + 1], front[point + 1]]
 		var points: Array[Vector3] = []
 		for sample: Vector3 in samples:

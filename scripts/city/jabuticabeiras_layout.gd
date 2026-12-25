@@ -7,9 +7,9 @@ const SIDEWALK_WIDTH := 1.92
 const PAVED_SETBACK := 1.55
 const CURB_WIDTH := 0.16
 const CURB_RISE := 0.135
-const SPAWN_STATION := 28.25
+const SPAWN_STATION := 8.5
 const SPAWN_OFFSET := 1.62
-const SUN_DIRECTION := Vector3(-0.49, 0.73, -0.48)
+const SUN_DIRECTION := Vector3(-0.72, 0.59, -0.37)
 
 
 static func half_width(station: float) -> float:

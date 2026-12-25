@@ -71,6 +71,9 @@ void vertex() {
 	if (uses_street_sky) {
 		// Broad filtered lighting from the same street as the lacquer.
 		sky = filtered_street(irradiance_map, incoming, -site.z, 0.0);
+	} else if (capture_half_size.x > 0.0) {
+		// A broad sample through the baked window opening lights the cloth.
+		sky = yard_reflection(incoming, site, 7.5);
 	}
 #endif
 	// A surface open to the windows receives the diffuse sky over that solid
@@ -195,7 +198,7 @@ void fragment() {
 		vec2 slope = (micro.rg * 2.0 - 1.0) * grain_strength * (1.0 - 0.64 * grip_wear);
 		NORMAL = normalize(NORMAL + TANGENT * slope.x + BINORMAL * slope.y);
 	}
-	if (uses_street_sky) {
+	if (uses_street_sky || capture_half_size.x > 0.0) {
 		vec3 bounce = reflect(-VIEW, normalize(NORMAL));
 		vec3 cabin_ray = normalize(view_to_cabin * bounce);
 		float aperture = window_light(cabin_point, cabin_ray);
@@ -206,7 +209,8 @@ void fragment() {
 		aperture = mix(aperture, sqrt(window_exposure), 0.72 * ROUGHNESS);
 		float lobe = cloth ? 0.24 * pow(angle, 2.0) : 0.058 + 0.36 * pow(angle, 3.0);
 		float blur = mix(3.0, 5.0, ROUGHNESS);
-		vec3 reflection = filtered_street(street_radiance, world_ray, -site.z, blur);
+		vec3 reflection = uses_street_sky ? filtered_street(street_radiance, world_ray, -site.z, blur)
+				: yard_reflection(world_ray, site, blur);
 		float reflected_fraction = polish * lobe;
 		if (steering_grip) {
 			// Unpainted polyurethane has about 4% normal-incidence reflectance.

@@ -3,8 +3,35 @@
 uniform sampler2D sky_panorama : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D street_radiance : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool uses_street_sky = false;
+uniform bool use_environment_finish = false;
+uniform vec3 capture_origin;
+uniform vec3 capture_center;
+uniform vec3 capture_half_size = vec3(0.0);
 instance uniform float reflection_daylight : instance_index(0) = 1.0;
 instance uniform float reflection_overcast : instance_index(10) = 0.0;
+
+// The parked capture includes pavement below the car and trees at the yard
+// perimeter. Project those nearby surfaces, leaving distant sky at infinity.
+vec3 yard_reflection(vec3 ray, vec3 site, float lod) {
+	vec3 offset = clamp(site - capture_center, -capture_half_size + 0.01, capture_half_size - 0.01);
+	vec3 travel = (capture_half_size - sign(ray) * offset) / max(abs(ray), vec3(0.0001));
+	vec3 hit = capture_center + offset + min(travel.x, min(travel.y, travel.z)) * ray;
+	vec3 local = normalize(hit - capture_origin);
+	float sky = smoothstep(0.55, 1.0, (hit.y - capture_center.y) / capture_half_size.y);
+	vec3 sample_dir = normalize(mix(local, ray, sky));
+	vec2 uv = vec2(atan(sample_dir.x, -sample_dir.z) / TAU + 0.5,
+			acos(clamp(sample_dir.y, -1.0, 1.0)) / PI);
+	return textureLod(sky_panorama, uv, lod).rgb;
+}
+
+// RADIANCE is linear incident light, including in the Compatibility renderer.
+vec3 yard_radiance(vec3 ray, vec3 site, float lod) {
+	vec3 rgb = yard_reflection(ray, site, lod);
+	vec3 light = OUTPUT_IS_SRGB ? pow(rgb, vec3(2.2)) : rgb;
+	// Retain the canopy silhouette without the green cast of sunlit leaves
+	// dominating the neutral highlights on lacquer and clear glass.
+	return mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, 0.34);
+}
 
 // Eight panoramas at 24 m intervals occupy two columns and four rows. Both
 // radiance and diffuse irradiance share this layout at different resolutions.

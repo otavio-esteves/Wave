@@ -132,6 +132,95 @@ func build_banana() -> ArrayMesh:
 	return surface.commit()
 
 
+# One vertex-coloured mesh for the fibrous trunk, rachises and folded
+# pinnae. The crown keeps its open silhouette in the distance without alpha.
+func build_jeriva() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := PackedVector3Array()
+	const SIDES := 10
+	for ring in 39:
+		var t := float(ring) / 38.0
+		var center := Vector3(0.48 * t * t, 8.7 * t, 0.23 * sin(t * 2.6))
+		var radius := 0.15 + 0.09 * pow(1.0 - t, 8) + 0.06 * smoothstep(0.91, 0.99, t)
+		for side in SIDES:
+			var phi := float(side) * TAU / SIDES
+			rings.append(center + Vector3(cos(phi), 0.0, sin(phi)) * radius)
+	for ring in 38:
+		var bark := Color("948876").lerp(Color("aaa08b"), 0.5 + 0.5 * sin(ring * 2.23))
+		for side in SIDES:
+			var a := ring * SIDES + side
+			var b := ring * SIDES + (side + 1) % SIDES
+			var n := (rings[b] - rings[a]).cross(Vector3.DOWN).normalized()
+			var scar_a := rings[a].lerp(rings[a + SIDES], 0.10)
+			var scar_b := rings[b].lerp(rings[b + SIDES], 0.10)
+			_banana_quad(surface, rings[a], rings[b], scar_b, scar_a, bark.darkened(0.24), bark.darkened(0.22), n)
+			_banana_quad(surface, scar_a, scar_b, rings[b + SIDES], rings[a + SIDES], bark, bark, n)
+	var crown := Vector3(0.48, 8.64, 0.13)
+	for blade in 18:
+		var age := (blade + 0.35) / 18.0
+		var bearing := blade * GOLDEN_ANGLE
+		var outward := Vector3(cos(bearing), 0.0, sin(bearing))
+		var lateral := outward.cross(Vector3.UP)
+		var length := lerpf(3.85, 2.1, age) * (1.0 + 0.13 * sin(bearing * 3.1))
+		var rise := 1.05 + age * 1.85
+		var droop := lerpf(3.0, 0.54, age)
+		var tone := Color("606b37").lerp(Color("8fa35a"), 0.26 + age * 0.67)
+		var previous := crown
+		for pinna in range(1, 25):
+			var t := float(pinna) / 24.0
+			var spathe := crown + outward * length * t + lateral * 0.24 * sin(PI * t + bearing) * t
+			spathe.y += rise * sin(PI * 0.84 * t) - droop * t * t
+			var rib := lateral * lerpf(0.034, 0.007, t)
+			_banana_quad(surface, previous - rib, previous + rib, spathe + rib, spathe - rib,
+				tone.lightened(0.09), tone.lightened(0.07))
+			var spread := maxf(0.04, pow(maxf(0.0, sin(PI * t)), 0.71)) * (1.04 - 0.37 * age)
+			for flank: float in [-1.0, 1.0]:
+				var base := previous.lerp(spathe, 0.52 + 0.24 * flank)
+				var tip := base + lateral * (spread * flank) + outward * (0.24 + 0.34 * t)
+				tip.y -= spread * (0.51 + 0.32 * sin(bearing + pinna * 0.53))
+				var mid := base.lerp(tip, 0.40) + Vector3.UP * spread * 0.12
+				var width := outward * lerpf(0.028, 0.066, spread)
+				var color := tone.darkened(0.11 * (1.0 - sin(bearing + pinna * 2.3)))
+				_banana_quad(surface, base, mid - width, tip, mid + width, color.lightened(0.05), color)
+			previous = spathe
+	surface.index()
+	return surface.commit()
+
+
+# Narrow arching blades and a red-green rosette below the canopy establish
+# scale against the tree grate and break up the broad leaves in garden beds.
+func build_bromeliad() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade in 21:
+		var age := float(blade) / 21.0
+		var phase := blade * GOLDEN_ANGLE
+		var out := Vector3(cos(phase), 0.0, sin(phase))
+		var side := out.cross(Vector3.UP)
+		var reach := lerpf(0.60, 0.14, age) * (1.0 + 0.18 * sin(phase))
+		var height := 0.36 + age * 0.30
+		var hue := Color("636d38").lerp(Color("914a42"), smoothstep(0.43, 1.0, age))
+		var old_rib := Vector3.UP * 0.02
+		var old_left := old_rib - side * 0.034
+		var old_right := old_rib + side * 0.034
+		for step_index in range(1, 6):
+			var t := step_index / 5.0
+			var rib := out * reach * t + Vector3.UP * height * sin((2.56 - 0.96 * age) * t)
+			var half := 0.068 * sin(PI * (0.23 + 0.77 * t))
+			var edge := rib + Vector3.UP * half * 0.44
+			var left := edge - side * half
+			var right := edge + side * half
+			var color := hue.lerp(Color("a9ab57"), t * (1.0 - age) * 0.65)
+			_banana_quad(surface, old_left, old_rib, rib, left, color.darkened(0.09), color)
+			_banana_quad(surface, old_rib, old_right, right, rib, color, color.lightened(0.09))
+			old_left = left
+			old_rib = rib
+			old_right = right
+	surface.index()
+	return surface.commit()
+
+
 func _banana_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
 		inner: Color, outer: Color, outside := Vector3.UP) -> void:
 	var normal := (b - a).cross(d - a).normalized()

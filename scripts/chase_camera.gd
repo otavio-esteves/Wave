@@ -50,6 +50,8 @@ var _departure_origin := Vector2.ZERO
 
 @export var extended_views := false
 @export_range(0.0, 1.0) var chase_screen_height := 0.718
+@export_range(0.0, 1.0) var departure_screen_height := 0.65
+@export_range(-0.25, 0.25, 0.01, "radians_as_degrees") var departure_pan := 0.12
 @export_range(-90.0, 90.0) var departure_angle_degrees := 0.0
 @export var distance: float = 7.0
 @export var height: float = 2.8
@@ -365,7 +367,7 @@ func _frame_chase_subject() -> void:
 	var vertical_extent := tan(deg_to_rad(camera.fov * 0.5)) / maxf(aspect, 0.01)
 	# Maintain the car's vertical screen position as the collision arm moves.
 	# The target is slightly higher in the exploration view to show near ground.
-	var screen_height := lerpf(chase_screen_height, 0.65, _departure) if view == View.CHASE else 0.68
+	var screen_height := lerpf(chase_screen_height, departure_screen_height, _departure) if view == View.CHASE else 0.68
 	var subject_angle := atan(vertical_extent * (2.0 * screen_height - 1.0))
 	var composition := atan(subject.y / depth) + subject_angle
 	var pitch := clampf(composition, -0.13, 0.23) * _automatic_look
@@ -383,14 +385,14 @@ func _frame_chase_subject() -> void:
 		bumper = bumper.rotated(Vector3.UP, -glance)
 		var bottom_pitch := atan2(bumper.y, maxf(-bumper.z, 0.25)) + atan(vertical_extent * 0.92)
 		pitch = lerpf(pitch, minf(pitch, bottom_pitch), full_arm)
-	camera.rotation = Vector3(pitch, glance + _departure * 0.12, 0.011 * _chase_jolt)
+	camera.rotation = Vector3(pitch, glance + _departure * departure_pan, 0.011 * _chase_jolt)
 
 
 func _update_arm(speed_ratio: float) -> void:
 	var horizontal_distance := distance + (2.65 if view == View.HIGH_CHASE else 0.0) + speed_ratio * 0.58 + _load + _drift_follow * 0.53
 	var vertical_distance := height + (2.1 if view == View.HIGH_CHASE else 0.0) - target_height - speed_ratio * 0.29 + _drift_follow * 0.19
-	horizontal_distance = lerpf(horizontal_distance, 6.59, _departure)
-	vertical_distance = lerpf(vertical_distance, 2.66 - target_height, _departure)
+	horizontal_distance = lerpf(horizontal_distance, distance * 0.94, _departure)
+	vertical_distance = lerpf(vertical_distance, height + 0.11 - target_height, _departure)
 	arm.spring_length = Vector2(horizontal_distance, vertical_distance).length()
 	arm.rotation.x = -atan2(vertical_distance, horizontal_distance) + look_offset.y
 	# Rear view remains a direct switch; the orbit resumes when released.
@@ -481,7 +483,7 @@ func _close_view(delta: float, speed_ratio: float, jolt: float, chassis_grade: f
 		angles.z *= 0.35
 		global_transform = Transform3D(Basis.from_euler(angles), driver_pose * eye)
 	arm.spring_length = 0.0
-	var pitch := -0.153 if seat else (0.075 if view == View.BUMPER else 0.0)
+	var pitch := -0.214 if seat else (0.075 if view == View.BUMPER else 0.0)
 	if seat:
 		pitch += clampf((_preview_grade - chassis_grade) * 0.48, -0.065, 0.065) * _automatic_look
 	var apex := clampf(target.get_turn_rate() * 0.105 + _preview_yaw * 0.30, -0.088, 0.088) * _automatic_look * (1.0 - target.drift_amount)

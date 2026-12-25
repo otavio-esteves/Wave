@@ -19,7 +19,7 @@ export XDG_CACHE_HOME="$check_root/cache"
 export XDG_DATA_HOME="$check_root/import"
 "$godot_bin" --headless --path "$project_root" --import
 
-suites="fixture_input jabuticabeiras baked_multimesh vehicle_response car_visual camera_input driving_feel handling audio performance"
+suites="fixture_input gol_yard jabuticabeiras facade_sun_depth baked_multimesh vehicle_response car_visual camera_input driving_feel handling audio performance"
 if [[ -n "$resume_suite" && " $suites " != *" $resume_suite "* ]]; then
     printf 'Unknown resume suite: %s\n' "$resume_suite" >&2
     exit 2

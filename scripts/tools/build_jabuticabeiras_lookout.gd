@@ -19,6 +19,7 @@ func _init(street, masonry: Masonry) -> void:
 
 func build() -> void:
 	var bays := ceili((Layout.LENGTH - FIRST_POST) / BAY_WIDTH)
+	var stone := Architecture.new(_street, _masonry)
 	var previous := Vector3.ZERO
 	for index in bays + 1:
 		var station := lerpf(FIRST_POST, Layout.LENGTH, float(index) / bays)
@@ -26,18 +27,41 @@ func build() -> void:
 		var foot := Layout.position_at(station, offset, Ground.surface_lift(station, offset))
 		var yaw: float = _street.rotation_for_cross(station)
 		var timber := Color("91816a").lerp(Color("c0a88a"), 0.44 + 0.39 * sin(index * 2.02))
-		_post(foot, yaw, 0.97 + 0.045 * cos(index * 1.49), timber)
+		var stone_before := _stone_bay(index)
+		var stone_after := _stone_bay(index + 1)
+		if stone_before != stone_after:
+			_pier(foot, yaw)
+		elif not stone_before:
+			_post(foot, yaw, 0.97 + 0.045 * cos(index * 1.49), timber)
 		if index > 0:
 			var along := foot - previous
-			var outer := Vector3(along.z, 0.0, -along.x).normalized()
-			for level: float in [0.33, 0.74]:
-				var shift := Vector3.UP * level + outer * 0.074
-				_board(previous + shift, foot + shift, 0.101, 0.054, timber.darkened(0.09))
-			_collision(previous, foot)
+			if stone_before:
+				var face := along.cross(Vector3.UP).normalized()
+				var axis := along.normalized()
+				_masonry.begin(Transform3D(Basis(axis, face.cross(axis), face), previous.lerp(foot, 0.5)))
+				stone.rubble_wall(Vector3.UP * 0.26, along.length() - 0.02, 0.75, 0.39, 486 + index)
+				_collision(previous, foot, 0.70, 0.57)
+			else:
+				var outer := Vector3(along.z, 0.0, -along.x).normalized()
+				for level: float in [0.33, 0.74]:
+					var shift := Vector3.UP * level + outer * 0.074
+					_board(previous + shift, foot + shift, 0.101, 0.054, timber.darkened(0.09))
+				_collision(previous, foot)
 		previous = foot
 	_end_gate(previous)
 	_farm_lane()
 	_retaining_wall()
+
+
+func _stone_bay(index: int) -> bool:
+	return (index >= 2 and index <= 6) or (index >= 13 and index <= 20) or (index >= 26 and index <= 29)
+
+
+func _pier(foot: Vector3, yaw: float) -> void:
+	_masonry.begin(Transform3D(Basis(Vector3.UP, yaw), foot))
+	_masonry.eased_box(Vector3.UP * 0.40, Vector3(0.56, 0.86, 0.55), 0.021, M.RUBBLE, Color("999181"))
+	_masonry.eased_box(Vector3.UP * 0.855, Vector3(0.64, 0.11, 0.64), 0.025, M.CUT_STONE, Color("c8bc9e"))
+	_street.add_collision(foot + Vector3.UP * 0.45, Vector3(0.62, 0.91, 0.62), yaw)
 
 
 func _post(foot: Vector3, yaw: float, height: float, tone: Color) -> void:
@@ -67,10 +91,10 @@ func _board(first: Vector3, last: Vector3, height: float, thickness: float, tone
 	_masonry.box(Vector3.ZERO, Vector3(first.distance_to(last) + 0.016, height, thickness), M.WOOD, tone)
 
 
-func _collision(first: Vector3, last: Vector3) -> void:
+func _collision(first: Vector3, last: Vector3, height := 1.0, thickness := 0.15) -> void:
 	var span := last - first
-	var center := first.lerp(last, 0.5) + Vector3.UP * 0.50
-	_street.add_collision(center, Vector3(Vector2(span.x, span.z).length() + 0.03, 1.0, 0.15),
+	var center := first.lerp(last, 0.5) + Vector3.UP * height * 0.5
+	_street.add_collision(center, Vector3(Vector2(span.x, span.z).length() + 0.03, height, thickness),
 		atan2(-span.z, span.x))
 
 

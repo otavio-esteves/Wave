@@ -303,6 +303,7 @@ func apply_graphics() -> void:
 		foliage.set_shader_parameter("antialias_leaves", WaveSettings.use_msaa())
 		foliage.set_shader_parameter("sway", 0.047 if graphics.material_detail else 0.0)
 	$WorldEnvironment.environment.ssao_enabled = graphics.post_effects
+	$ContactShade.visible = graphics.post_effects and RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	_detailed_lighting = graphics.material_detail
 	_lamp_distance_squared = 576.0 if graphics.post_effects else 268.96
 	_update_light_range()

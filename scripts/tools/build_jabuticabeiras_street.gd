@@ -16,6 +16,8 @@ const CanopyLight = preload("res://scripts/tools/street/canopy_light.gd")
 const PlantedTreeMesh = preload("res://scripts/tools/street/planted_tree_mesh.gd")
 const TreeClearance = preload("res://scripts/tools/street/tree_clearance.gd")
 const TreeMesh = preload("res://scripts/tools/build_jabuticabeiras_trees.gd")
+const Roadside = preload("res://scripts/tools/street/roadside_equipment.gd")
+const VerandaPlants = preload("res://scripts/tools/street/veranda_plants.gd")
 const ParkedCar = preload("res://scripts/tools/street/parked_car_mesh.gd")
 const F = Facades.Facade
 
@@ -26,19 +28,19 @@ const LEFT := [
 	[35.6, 8.8, 5.86, F.AZUL_COLONIAL, 0.38, true],
 	[45.6, 9.6, 5.73, F.OCRE_COLONIAL, 0.47, true],
 	[55.6, 7.2, 5.42, F.OCRE_COLONIAL, 1.62, true],
-	[67.5, 8.2, 3.66, F.CASA_COM_VARANDA, 3.95, true],
-	[87.0, 8.4, 5.12, F.CASA_COM_VARANDA, 4.15, true],
+	[67.5, 8.8, 3.58, F.CASA_DA_PERGOLA, 4.88, true],
+	[87.0, 8.6, 5.47, F.VILA_DO_CAIS, 4.91, true],
 ]
 const RIGHT := [
 	[5.4, 8.6, 4.8, F.BRICK, 0.82, true], [15.9, 8.0, 6.75, F.BAKERY, 1.80, true],
 	[24.5, 7.1, 5.45, F.HARDWARE, 0.84, true],
 	[39.6, 8.6, 5.79, F.SOBRADO_DA_ESCADA, 0.62, true],
-	[63.5, 9.1, 4.09, F.CASA_COM_VARANDA, 4.31, true],
+	[63.5, 9.1, 5.67, F.VILA_DO_CAIS, 4.83, true],
 	[84.5, 9.8, 3.81, F.CASA_COM_VARANDA, 4.62, true],
-	[106.0, 8.1, 5.16, F.CASA_COM_VARANDA, 4.54, true],
-	[132.5, 9.8, 4.93, F.CASA_COM_VARANDA, 3.95, true],
-	[149.0, 8.6, 3.68, F.CASA_COM_VARANDA, 3.78, true],
-	[166.0, 11.6, 5.79, F.CASA_COM_VARANDA, 3.72, true],
+	[106.0, 8.6, 3.87, F.CASA_DA_PERGOLA, 4.96, true],
+	[132.5, 9.8, 6.06, F.MERCEARIA_DA_BAIA, 2.65, true],
+	[149.0, 8.6, 3.38, F.CASA_DO_PATAMAR, 4.12, true],
+	[166.0, 11.6, 5.95, F.VILA_DO_CAIS, 4.79, true],
 ]
 const STUCCO = preload("res://assets/textures/neighborhood/stucco-albedo.res")
 const STONE = preload("res://assets/textures/neighborhood/limestone-albedo.res")
@@ -91,13 +93,14 @@ func build() -> Node3D:
 	var landscape := Landscape.new(masonry, tree_clearance)
 	landscape.build(scene_root)
 	Streetscape.new(self, masonry).build()
+	_utilities(masonry)
+	Roadside.signs(self, masonry)
 	facades.finish(scene_root)
 	tree_clearance.capture_architecture(scene_root)
 	landscape.plant_groves(scene_root)
 	Backdrop.new().build(scene_root)
 	_plants()
 	_verge_detail()
-	_utilities()
 	_street_furniture()
 	_parked_car()
 	var max_bar_radius := 0.0
@@ -212,16 +215,14 @@ func _setup_finishes() -> void:
 	lamp.emission_energy_multiplier = 1.8
 	materials["amber_light"] = lamp
 	var bread := StandardMaterial3D.new()
-	bread.albedo_color = Color("ba8849")
+	bread.vertex_color_use_as_albedo = true
 	bread.roughness = 0.84
-	bread.emission_enabled = true
-	bread.emission = Color("a36a35")
-	bread.emission_energy_multiplier = 0.49
 	materials["baked_bread"] = bread
 	var roll := SphereMesh.new()
 	roll.radial_segments = 12
 	roll.rings = 4
-	meshes["bread_roll"] = roll
+	meshes["compressor_tank"] = roll
+	meshes["bread_roll"] = preload("res://scripts/tools/street/bakery_loaf.gd").build()
 	var halo := QuadMesh.new()
 	halo.size = Vector2.ONE
 	meshes["lamp_halo"] = halo
@@ -328,8 +329,10 @@ func _frontage(facades: RefCounted, lots: Array, side: float) -> void:
 			floor_lift += 0.12
 		elif lot[3] == F.MARKET:
 			floor_lift += 0.52
-		if lot[3] == F.CASA_COM_VARANDA:
+		if lot[3] in [F.CASA_COM_VARANDA, F.VILA_DO_CAIS, F.CASA_DA_PERGOLA, F.MERCEARIA_DA_BAIA, F.CASA_DO_PATAMAR]:
 			floor_lift = maxf(Ground.surface_lift(station, offset), Ground.surface_lift(station, offset - side * 2.3)) + 0.19
+		if lot[3] == F.CASA_DO_PATAMAR:
+			floor_lift += 1.09
 		var land := _edge(station, offset, floor_lift)
 		var depth := 6.6 + float(index % 4) * 0.77
 		facades.add(land, width, height, depth, _facade_yaw(station, side), lot[3], lot[5], 14 + index * 6 + int(side > 0.0))
@@ -383,6 +386,11 @@ func _install_plant_meshes() -> void:
 	meshes["climber"] = builder.build_climber()
 	meshes["xanadu"] = builder.build_xanadu()
 	meshes["bananeira"] = builder.build_banana()
+	meshes["jeriva"] = builder.build_jeriva()
+	meshes["bromelia"] = builder.build_bromeliad()
+	var balcony := VerandaPlants.new()
+	meshes["primavera_varanda"] = balcony.build(false)
+	meshes["avenca_pendente"] = balcony.build(true)
 	var blades := StandardMaterial3D.new()
 	blades.vertex_color_use_as_albedo = true
 	blades.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -395,21 +403,26 @@ func _plants() -> void:
 	# Signed setback from the curb, crown width, total height and length along the road.
 	# The large trees at the stair and in the gardens frame different parts of the drive.
 	for tree: Array in [
-		["jabuticabeira-aberta", 11.9, -0.55, Vector3(7.6, 8.1, 6.6), 2.7, 180, 1.9, 0.26],
-		["jabuticabeira-alta", 32.1, 0.62, Vector3(6.3, 8.4, 5.9), 3.0, 0, 2.30],
-		["jabuticabeira-bifurcada", 51.9, -0.64, Vector3(4.9, 6.8, 5.1), 2.8, 300, 1.16],
-		["jabuticabeira-torta", 63.7, -0.85, Vector3(6.1, 7.4, 5.6), 3.1, 60, 2.8],
+		["jabuticabeira-aberta", 11.9, -0.55, Vector3(10.1, 9.15, 8.7), 3.18, 180, 1.8, 0.18],
+		["jabuticabeira-alta", 32.1, 0.62, Vector3(8.6, 9.15, 7.7), 3.18, 0, 2.30, 0.14],
+		["jabuticabeira-bifurcada", 49.2, -0.48, Vector3(8.9, 7.9, 7.5), 3.12, 300, 1.16, 0.105],
+		["jabuticabeira-torta", 63.7, -0.85, Vector3(7.4, 7.8, 6.8), 3.4, 60, 2.8, 0.06],
 		["jabuticabeira-redonda", 75.6, 4.70, Vector3(6.5, 7.1, 6.3), 2.75, 180, 3.1],
-		["jabuticabeira-de-dois-bracos", 82.0, -1.05, Vector3(4.9, 6.6, 5.3), 2.7, 0, 2.35],
+		["jabuticabeira-de-dois-bracos", 82.0, -1.05, Vector3(10.2, 9.15, 8.5), 3.48, 0, 2.35],
 		["jabuticabeira-vistosa", 95.4, 6.60, Vector3(7.4, 8.4, 6.9), 2.9, 300, 3.65],
-		["jabuticabeira-jovem", 109.8, -5.24, Vector3(5.6, 7.25, 5.45), 3.75, 270, 2.4],
-		["jabuticabeira-estreita", 119.8, 5.60, Vector3(5.3, 7.2, 5.4), 2.9, 30, 2.5],
-		["jabuticabeira-copa-baixa", 146.0, -5.72, Vector3(7.1, 8.15, 6.2), 4.05, 270, 3.0],
+		["jabuticabeira-jovem", 109.8, -5.24, Vector3(7.0, 7.45, 6.1), 3.45, 270, 2.75, -0.05],
+		["jabuticabeira-estreita", 119.8, 5.60, Vector3(8.4, 8.65, 7.1), 3.2, 30, 2.5],
+		["jabuticabeira-copa-baixa", 146.0, -5.72, Vector3(10.8, 9.4, 8.1), 4.30, 270, 4.2, 0.12],
 		["jabuticabeira-copa-irregular", 157.1, 20.4, Vector3(6.9, 8.2, 6.7), 2.8, 180, 3.4],
-		["jabuticabeira-levemente-curva", 169.8, -6.08, Vector3(6.5, 7.5, 5.9), 3.85, 60, 3.3],
+		["jabuticabeira-levemente-curva", 169.8, -6.08, Vector3(8.0, 8.8, 7.4), 4.10, 60, 3.6],
 		["ipe-amarelo-ereto", -9.0, 7.50, Vector3(9.3, 8.2, 8.8), 1.8, 0, 4.50],
 		["ipe-amarelo-inclinado", 51.7, 27.15, Vector3(8.0, 8.6, 8.3), 2.6, 30, 3.9],
 		["ipe-amarelo-de-leque", 148.7, 21.80, Vector3(8.1, 8.4, 9.0), 2.7, 30, 4.1],
+		# Mature stems stand on the bank beyond the walk. The high, spreading
+		# forks reach over the curb; stagger the crowns to leave windows onto the bay.
+		["jabuticabeira-de-dois-bracos", 98.8, -4.85, Vector3(11.4, 10.4, 8.8), 4.8, 204, 4.0, 0.09],
+		["jabuticabeira-bifurcada", 125.4, -5.18, Vector3(15.8, 13.2, 12.9), 5.4, 127, 4.6, 0.11],
+		["jabuticabeira-torta", 158.3, -4.90, Vector3(11.0, 10.7, 9.2), 4.8, 248, 3.9, 0.07],
 	]:
 		var station: float = tree[1]
 		var setback: float = tree[2]
@@ -438,9 +451,9 @@ func _plants() -> void:
 			Vector4(196.6, 0.6, 6.0, 2), Vector4(200.5, 7.7, 7.3, 0), Vector4(203.0, 17.9, 8.8, 2)]:
 		var site := _surface_position(tree.x, tree.y)
 		_distant_tree(_tree_frame(site, tree.z), int(tree.w), distant_sites)
+	_garden_palms()
 	_terminal_banks()
-	for plant: Vector3 in [Vector3(17.8, 1, 0.70), Vector3(18.7, 1, 0.42), Vector3(35.1, 1, 1.0),
-			Vector3(58.5, -1, 0.80), Vector3(65.0, 1, 1.1), Vector3(98.7, 1, 0.95)]:
+	for plant: Vector3 in [Vector3(17.8, 1, 0.70), Vector3(18.7, 1, 0.42), Vector3(35.1, 1, 1.0)]:
 		var site := _surface_position(plant.x, plant.y * (Layout.half_width(plant.x) + 1.65))
 		planter(site, plant.z, plant.x)
 	for yard: Vector2 in [Vector2(72.0, 9.6), Vector2(77.7, -10.4)]:
@@ -452,13 +465,40 @@ func _plants() -> void:
 		understory(_surface_position(bed.x, offset), bed.z, bed.x, true)
 
 
+func _garden_palms() -> void:
+	var mesh: ArrayMesh = meshes["jeriva"]
+	var crown_and_trunk := TreeClearance.mesh_bounds(mesh, 48)
+	# Plant behind the front garden walls, with open sky above the roofs.
+	for lot: Vector3 in [Vector3(36, -16, 1.12), Vector3(62, 16, 1.24),
+			Vector3(87, -15, 1.03), Vector3(111, 18, 1.25), Vector3(147, 16, 1.10)]:
+		for attempt in 18:
+			var separation := float(attempt / 3) * 1.75
+			var station: float = lot.x + [0.0, -2.9, 3.4][attempt % 3]
+			var offset := lot.y + signf(lot.y) * separation
+			var frame := Transform3D(Basis(Vector3.UP, lot.x * 0.49).scaled_local(Vector3.ONE * lot.z),
+				_surface_position(station, offset))
+			if tree_clearance.fits(frame, mesh.get_aabb(), crown_and_trunk):
+				var palm := MeshInstance3D.new()
+				palm.name = "JerivaDoQuintal_%d" % int(lot.x)
+				palm.mesh = mesh
+				palm.material_override = materials["folha_bananeira"]
+				palm.transform = frame
+				palm.set_meta("bake_occluder", true)
+				scene_root.add_child(palm)
+				break
+
+
 func understory(site: Vector3, size: float, yaw: float, fern: bool) -> void:
 	var plant := "fern" if fern else "hydrangea"
 	add_instance(plant, plant, site, Vector3.ONE * size, yaw, false)
 
 
 func xanadu(site: Vector3, size: float, yaw: float) -> void:
-	add_instance("xanadu", "xanadu", site, Vector3.ONE * size, yaw, false)
+	var phase := sin(site.x * 1.48 + site.z * 1.31)
+	add_instance("xanadu", "xanadu", site, Vector3(0.82 + phase * 0.13, 0.91, 0.82 - phase * 0.13) * size, yaw, false)
+	if phase > -0.13:
+		var shift := Vector3(cos(yaw), 0, sin(yaw)) * size * 0.22
+		add_instance("bromelia", "folha_bananeira", site + shift, Vector3.ONE * size * 0.52, yaw + phase, false)
 
 
 func climber(frame: Transform3D, path: PackedVector3Array) -> void:
@@ -669,6 +709,9 @@ func _tree_pit(site: Vector3, station: float, side: float) -> void:
 	var along := (uphill - downhill).normalized() * -side
 	var up := basis.z.cross(along).normalized()
 	var frame := Transform3D(Basis(along, up, basis.z), site)
+	for flank: float in [-1.0, 1.0]:
+		var at := frame * Vector3(flank * 0.17, 0.029, flank * 0.35)
+		add_instance("bromelia", "folha_bananeira", at, Vector3.ONE * (0.38 + 0.06 * sin(station + flank)), station + flank, false)
 	add_transformed_instance("box", "soil",
 		frame * Transform3D(Basis.from_scale(Vector3(0.84, 0.019, 1.10)), Vector3.UP * 0.012), false)
 	for edge: float in [-1.0, 1.0]:
@@ -713,29 +756,6 @@ func _distant_tree(frame: Transform3D, species: int, planted: Array[Vector3]) ->
 	push_error("No planting site for background tree at " + str(site))
 
 
-# Small windows between lower branches let the silhouette of each fork show
-# against the water. Trim whole sprays, preserving the leaves at the crown rim.
-func _coastal_crown(source: ArrayMesh, base: float) -> ArrayMesh:
-	var arrays := source.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var keep := PackedInt32Array()
-	for start in range(0, indices.size(), TreeClearance.SPRAY_INDICES):
-		var center := (vertices[indices[start]] + vertices[indices[start + 2]]
-			+ vertices[indices[start + 5]] + vertices[indices[start + 8]]) * 0.25
-		var height := (center.y - base) / (1.0 - base)
-		var drift := 0.022 * sin(center.z * 9.0)
-		var first := Vector2((center.x + 0.12 + drift) / 0.096, (height - 0.20) / 0.24)
-		var second := Vector2((center.x - 0.115 - drift) / 0.078, (height - 0.32) / 0.18)
-		if first.length_squared() > 1.0 and second.length_squared() > 1.0:
-			keep.append_array(indices.slice(start, start + TreeClearance.SPRAY_INDICES))
-	arrays[Mesh.ARRAY_INDEX] = keep
-	var crown := ArrayMesh.new()
-	crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	crown.surface_set_material(0, source.surface_get_material(0))
-	return crown
-
-
 func _catalog_tree(id: String, station: float, offset: float, span: Vector3, crown_bottom: float,
 		heading: float, facade_reach: float, shadows: bool, solid: bool, lean := 0.0) -> Vector3:
 	var site := _surface_position(station, offset)
@@ -747,9 +767,7 @@ func _catalog_tree(id: String, station: float, offset: float, span: Vector3, cro
 	var canopy := tree.get_node("Copa") as MeshInstance3D
 	var fruit := tree.get_node_or_null("Jabuticabas") as MeshInstance3D
 	var form := PlantedTreeMesh.new(canopy.mesh, span, crown_bottom, heading, facade_reach)
-	var sprays := form.bake_sprays(canopy.mesh)
-	if offset < 0 and station > 100.0:
-		sprays = _coastal_crown(sprays, crown_bottom / span.y)
+	var sprays := form.bake_sprays(canopy.mesh, trunk.mesh)
 	canopy.mesh = tree_clearance.trim_sprays(sprays, frame)
 	var light := CanopyLight.new(canopy.mesh, frame.basis, Layout.SUN_DIRECTION)
 	trunk.mesh = light.apply(form.bake(trunk.mesh))
@@ -768,14 +786,19 @@ func _catalog_tree(id: String, station: float, offset: float, span: Vector3, cro
 		finish.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
 		finish.set_shader_parameter("has_canopy_light", true)
 		_catalog_plant_finishes[leaf_finish] = finish
-	var bark_key := "bark_" + id.replace("-", "_")
-	var crown_key := "crown_" + id.replace("-", "_")
+	var specimen := id.replace("-", "_")
+	# Each planting is shaped and pruned in place. Keep the first mesh when
+	# another specimen of that variety is added in a different sector.
+	if meshes.has("bark_" + specimen):
+		specimen += "_%d" % roundi(station * 100.0)
+	var bark_key := "bark_" + specimen
+	var crown_key := "crown_" + specimen
 	meshes[bark_key] = trunk.mesh
 	meshes[crown_key] = canopy.mesh
 	add_transformed_instance(bark_key, bark_finish, frame, shadows)
 	add_transformed_instance(crown_key, leaf_finish, frame, shadows)
 	if fruit != null:
-		var fruit_key := "fruit_" + id.replace("-", "_")
+		var fruit_key := "fruit_" + specimen
 		meshes[fruit_key] = fruit.mesh
 		materials["jabuticaba_fruit"] = fruit.material_override
 		add_transformed_instance(fruit_key, "jabuticaba_fruit", frame, false)
@@ -799,7 +822,7 @@ func _catalog_tree(id: String, station: float, offset: float, span: Vector3, cro
 	return frame.origin
 
 
-func _utilities() -> void:
+func _utilities(masonry: Masonry) -> void:
 	var previous := Vector3.INF
 	for station: float in [4.8, 28.5, 53.0, 80.0, 108.0, 139.0, 171.0]:
 		var side := -1.0 if station < 95.0 else 1.0
@@ -807,8 +830,10 @@ func _utilities() -> void:
 		var height := 7.65 + 0.32 * sin(station * 0.19)
 		var cap := site + Vector3.UP * (height - 0.39)
 		var timber := is_equal_approx(station, 28.5) or is_equal_approx(station, 80.0)
-		var finish := "utility_timber" if timber else "armature"
-		add_instance("pole", finish, site + Vector3.UP * (height * 0.5), Vector3(0.12, height, 0.12), PI * 0.25)
+		if timber:
+			add_instance("pole", "utility_timber", site + Vector3.UP * (height * 0.5), Vector3(0.148, height, 0.148), PI * 0.25)
+		else:
+			Roadside.concrete_mast(masonry, Transform3D(Basis(Vector3.UP, rotation_for_cross(station) - 0.12), site), height)
 		add_instance("tank", "window_sill", site + Vector3.UP * 0.095, Vector3(0.26, 0.20, 0.25), 0.0)
 		add_collision(site + Vector3.UP, Vector3(0.26, 2.2, 0.26))
 		var crossbar := Vector3(Layout.right(station).x, 0.0, Layout.right(station).y)

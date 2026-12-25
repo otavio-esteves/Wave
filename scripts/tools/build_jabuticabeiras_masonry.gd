@@ -5,7 +5,7 @@ extends RefCounted
 enum Finish {
 	PLASTER, BRICK, STONE, TILE, WOOD, CERAMIC, METAL, GLASS, LIGHT, CURTAIN_GLASS, SHUTTER, FASCIA,
 	RUBBLE, WORN_LIME, PAINTED_JOINERY, AGED_TILE, SHOP_TILE, SHOP_CONCRETE, PRODUCE, ROOM, PAINTED_SIGN,
-	CUT_STONE,
+	CUT_STONE, CANVAS, GLAZED_TILE,
 }
 
 const SHADER = preload("res://assets/shaders/jabuticabeiras/masonry.gdshader")
@@ -23,7 +23,7 @@ const TEXTURE_SIZE := 384
 const PADDING := 12
 const SECTOR_LENGTH := 26.0
 const REPEATS := [0.64, 0.76, 0.68, 0.51, 0.86, 1.25, 1.1, 1.0, 1.0, 0.64, 0.91, 0.82,
-	0.60, 0.55, 0.73, 0.60, 2.63, 0.76, 4.5, 1.0, 1.0, 1.65]
+	0.60, 0.55, 0.73, 0.60, 2.63, 0.76, 4.5, 1.0, 1.0, 1.65, 1.0, 5.75]
 
 var _surface: SurfaceTool
 var _frame := Transform3D.IDENTITY
@@ -34,6 +34,8 @@ var _contact_frame := Transform3D.IDENTITY
 var _capture_front := false
 var _contact_depth := 0.0
 var _solid_boxes: Array[AABB] = []
+var _grain_axis := Vector3.ZERO
+var _grain_phase := Vector2.ZERO
 
 
 func _init() -> void:
@@ -57,20 +59,26 @@ func _init() -> void:
 	_material.set_shader_parameter("finishes", _atlas_of([
 		WALL, BRICK,
 		preload("res://assets/textures/jabuticabeiras/basalto-assentado.png"),
-		ROOF, load(TEXTURES + "timber-albedo.res"), TILE,
+		ROOF, preload("res://assets/textures/jabuticabeiras/madeira-serrada.jpg"), TILE,
 	]))
 	_material.set_shader_parameter("relief", _atlas_of([
 		WALL, BRICK,
 		load(TEXTURES + "limestone-normal.res"), ROOF,
-		load(TEXTURES + "timber-normal.res"), load(TEXTURES + "limestone-normal.res"),
+		preload("res://assets/textures/jabuticabeiras/madeira-serrada-normal.jpg"), load(TEXTURES + "limestone-normal.res"),
 	], {0: 1.44, 1: 2.25, 3: 1.90}))
 	_material.set_shader_parameter("weathering", _weather_map())
 	_material.set_shader_parameter("has_weathering", true)
 
 
-func begin(frame: Transform3D) -> void:
+# Work on a rotated return or a projecting bay without moving it into a
+# different street-side draw batch.
+func reorient(frame: Transform3D) -> void:
 	_frame = frame
 	_solid_boxes.clear()
+
+
+func begin(frame: Transform3D) -> void:
+	reorient(frame)
 	var side := -1 if frame.basis.z.x > 0.0 else 1
 	var key := Vector2i(side, floori(frame.origin.z / SECTOR_LENGTH))
 	if not _sectors.has(key):
@@ -116,6 +124,10 @@ func picture(center: Vector3, size: Vector2, finish: Finish, cell: int) -> void:
 
 func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion := 1.0,
 		openings: Array[Rect2] = []) -> void:
+	if finish == Finish.WOOD:
+		_grain_axis = Vector3.ZERO
+		_grain_axis[size.max_axis_index()] = 1.0
+		_grain_phase = Vector2(fposmod(center.y * 1.84 + center.z * 1.15, 1.0), fposmod(center.x * 0.21 + center.y * 2.61, 1.0))
 	var low := center - size * 0.5
 	var high := center + size * 0.5
 	var a := Vector3(low.x, low.y, high.z)
@@ -135,6 +147,8 @@ func box(center: Vector3, size: Vector3, finish: Finish, color: Color, occlusion
 	quad(e, a, d, h, finish, color, occlusion)
 	quad(d, c, g, h, finish, color, occlusion)
 	quad(e, f, b, a, finish, color, occlusion * 0.75)
+	_grain_axis = Vector3.ZERO
+	_grain_phase = Vector2.ZERO
 	# Only record solid, previously emitted boxes in the same local frame.
 	# The inset protects faces that share a plane or form a visible seam.
 	if size[size.min_axis_index()] > 0.002:
@@ -216,8 +230,17 @@ func _face(points: Array[Vector3], along: Vector3, rise: Vector3, finish: Finish
 		_contact_faces.append_array(PackedVector3Array(points))
 	var up := normal.cross(along)
 	var repeats: float = REPEATS[finish]
+	var grain := along
+	var cross_grain := up
+	if finish == Finish.WOOD and not _grain_axis.is_zero_approx():
+		var projected := _grain_axis.slide(normal)
+		if projected.length_squared() > 0.50:
+			grain = projected.normalized()
+			cross_grain = normal.cross(grain)
 	for point: Vector3 in points:
 		var uv := Vector2(point.dot(along), -point.dot(up)) * repeats
+		if finish == Finish.WOOD:
+			uv = Vector2(point.dot(grain) * 1.13, -point.dot(cross_grain) * 3.67) + _grain_phase
 		var foundation := lerpf(0.78, 1.0, smoothstep(0.0, 1.05, point.y))
 		var runoff := 0.0
 		for track in sill_tracks:

@@ -1,7 +1,7 @@
 extends RefCounted
 
 # All points use the car body's local coordinates in metres.
-const DRIVER_EYE := Vector3(-0.334, 0.742, 0.399)
+const DRIVER_EYE := Vector3(-0.334, 0.742, 0.431)
 const MIRROR_CENTER := Vector3(0.0, 0.819, -0.150)
 const MIRROR_GLASS_SIZE := Vector2(0.220, 0.053)
 const MIRROR_GLASS_DEPTH := 0.015

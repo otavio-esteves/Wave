@@ -59,7 +59,21 @@ func shade_radius(center: Vector3, radius: float) -> float:
 	return radius * sqrt(scale.x * scale.z)
 
 
-func bake_sprays(source: ArrayMesh) -> ArrayMesh:
+# Sample the fine woody twigs once. Replacing densely layered terminal leaves
+# with foliage attached farther inboard also changes the real baked shadow.
+func _twig_anchors(wood: ArrayMesh) -> PackedVector3Array:
+	var cells: Dictionary[Vector3i, Vector3] = {}
+	if wood.get_surface_count() < 2:
+		return PackedVector3Array()
+	var points: PackedVector3Array = wood.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+	for p in points:
+		var key := Vector3i((p / 0.025).floor())
+		if not cells.has(key):
+			cells[key] = p
+	return PackedVector3Array(cells.values())
+
+
+func bake_sprays(source: ArrayMesh, wood: ArrayMesh) -> ArrayMesh:
 	var arrays := source.surface_get_arrays(0)
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var raw: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -67,6 +81,9 @@ func bake_sprays(source: ArrayMesh) -> ArrayMesh:
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var leaf_scale := sqrt(_crown_scale * depth_scale)
+	var twigs := _twig_anchors(wood)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 14427
 	# A folded spray has six vertices and four triangles, emitted by _cluster.
 	for start in range(0, indices.size(), 12):
 		var card := PackedInt32Array([indices[start], indices[start + 1], indices[start + 2],
@@ -86,7 +103,8 @@ func bake_sprays(source: ArrayMesh) -> ArrayMesh:
 		across = clampf(across, 0.78 * leaf_scale, 1.25 * leaf_scale)
 		# Whole branches have their stem at the bottom center of the picture.
 		# The four smaller sprigs start near the lower left of their atlas tile.
-		var anchor := raw[card[2]] if uv[card[0]].x > 1.5 else raw[card[3]].lerp(raw[card[2]], 0.24)
+		var whole_branch := uv[card[0]].x > 1.5
+		var anchor := raw[card[2]] if whole_branch else raw[card[3]].lerp(raw[card[2]], 0.24)
 		var road_reach := x_min / _original_span.x
 		var facade_reach := x_max / _original_span.y
 		var tip := raw[left] if road_reach > facade_reach else raw[right]
@@ -98,10 +116,34 @@ func bake_sprays(source: ArrayMesh) -> ArrayMesh:
 		x_shift = clampf(x_shift, lerpf(_planted_span.x, planted_left, 0.45) - x_min * across,
 			lerpf(_planted_span.y, planted_right, 0.45) - x_max * across)
 		var scale := Vector3(across, _crown_scale, depth_scale)
+		var attachment := point(anchor)
+		attachment.x = (_turn * anchor).x * across + x_shift
+		# Keep the uppermost and outermost sprays at the silhouette. Move some
+		# of the overlapping tips onto actual twigs near the forks. The lower
+		# shoots arch out over the branch and dip under their own weight.
+		var shade_anchor := attachment
+		var lower_shoot := rng.randf() < (0.48 if whole_branch else 0.31) and maxf(road_reach, facade_reach) < 0.94
+		if lower_shoot and not twigs.is_empty():
+			var desired := anchor.lerp(Vector3(0, anchor.y - 0.23, 0), rng.randf_range(0.25, 0.58))
+			var nearest := anchor
+			var distance := desired.distance_squared_to(anchor)
+			for twig in twigs:
+				var d := desired.distance_squared_to(twig)
+				if d < distance:
+					distance = d
+					nearest = twig
+			shade_anchor = point(nearest)
+		var sprig_scale := rng.randf_range(0.80, 1.18) if whole_branch else rng.randf_range(0.74, 1.03)
+		var hang := rng.randf_range(0.11, 0.49) if lower_shoot else rng.randf_range(0.03, 0.20)
+		var dome := Vector3(shade_anchor.x, (shade_anchor.y - lerpf(_planted_base, 1.0, 0.44)) * 1.37, shade_anchor.z)
+		dome = (dome.normalized() + Vector3.UP * 0.35).normalized()
 		for i in card:
 			vertices[i] = point(raw[i])
 			vertices[i].x = (_turn * raw[i]).x * across + x_shift
-			normals[i] = ((_turn * normals[i]) / scale).normalized()
+			var twig_offset := (vertices[i] - attachment) * sprig_scale
+			vertices[i] = shade_anchor + twig_offset - Vector3.UP * Vector2(twig_offset.x, twig_offset.z).length() * hang
+			var face := ((_turn * normals[i]) / scale).normalized()
+			normals[i] = face.lerp(dome, 0.53).normalized()
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	var result := ArrayMesh.new()

@@ -28,6 +28,11 @@ void vertex() {
 		vec3 site = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		vec3 outward = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 		panel_fill = filtered_street(irradiance_map, outward, -site.z, 0.0);
+	} else if (use_environment_finish && capture_half_size.x > 0.0) {
+		vec3 site = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 outward = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+		vec3 opening = normalize(outward + vec3(0.0, 0.50, 0.0));
+		panel_fill = yard_radiance(opening, site, 7.5);
 	}
 	if (use_street_body_bake && has_street_light) {
 		vec4 field;
@@ -51,8 +56,23 @@ void fragment() {
 	float sill = 1.0 - smoothstep(-0.31, 0.27, body_point.y);
 	// A clean upper panel resolves building edges, while road film spreads them at the sill.
 	float reflection_lod = mix(1.35, 2.8, sill * (1.0 - 0.45 * body_water));
-	vec3 sky = reflected_sky(ray, site, uses_street_sky ? reflection_lod : 3.0);
-	if (road_finish) {
+	vec3 sky = use_environment_finish ? vec3(0.0) : reflected_sky(ray, site, uses_street_sky ? reflection_lod : 3.0);
+	if (use_environment_finish) {
+		// The smooth upper enamel resolves foliage. Road film breaks up the
+		// same reflection below the rub strip and along the sill.
+		ALBEDO = enamel_color.rgb * COLOR.rgb * (0.97 + 0.03 * grain) * (1.0 - 0.12 * sill);
+		NORMAL = coat_normal;
+		ROUGHNESS = mix(0.20, 0.37, sill);
+		METALLIC = 0.0;
+		SPECULAR = 0.52;
+		CLEARCOAT = 0.32;
+		CLEARCOAT_ROUGHNESS = 0.14;
+		if (capture_half_size.x > 0.0) {
+			// Diffuse sky and pavement still reach the wing under the trees.
+			IRRADIANCE = vec4(vec3(0.77) + panel_fill * 0.72, 1.0);
+			RADIANCE = vec4(yard_radiance(ray, site, mix(2.0, 4.2, sill)), 1.0);
+		}
+	} else if (road_finish) {
 		float wheel_mist = smoothstep(0.18, 0.93, abs(body_point.z) / 1.7);
 		float dirt = sill * (0.09 + 0.15 * wheel_mist) * (0.87 + grain * 0.22);
 		vec3 road_dirt = mix(vec3(0.37, 0.30, 0.24), vec3(0.22, 0.19, 0.16), body_water);

@@ -1,0 +1,177 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/garage/practice_asphalt.gdshader" id="5_floor"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/asfalto-brita-diurno.png" id="6_asphalt"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/asfalto-brita-normal.jpg" id="7_normal"]
+[ext_resource type="PackedScene" path="res://assets/models/trees/jabuticabeira-aberta.scn" id="11_tree"]
+[ext_resource type="PackedScene" path="res://assets/models/trees/jabuticabeira-redonda.scn" id="12_tree"]
+[ext_resource type="Shader" path="res://assets/shaders/garage/yard_sky.gdshader" id="13_atmosphere"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/ceu-velado-da-serra.png" id="14_clouds"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/morro-do-viveiro.png" id="16_hills"]
+[ext_resource type="Texture2D" path="res://assets/textures/jabuticabeiras/grama-do-largo.png" id="17_grass"]
+[ext_resource type="Texture2D" path="res://assets/textures/neighborhood/limestone-albedo.res" id="18_stone"]
+
+[sub_resource type="ShaderMaterial" id="daylight"]
+shader = ExtResource("13_atmosphere")
+shader_parameter/clouds = ExtResource("14_clouds")
+shader_parameter/hills = ExtResource("16_hills")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("daylight")
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.92, 0.93, 0.93, 1)
+ambient_light_sky_contribution = 0.18
+ambient_light_energy = 1.05
+tonemap_mode = 0
+fog_enabled = true
+fog_light_color = Color(0.62, 0.65, 0.61, 1)
+fog_mode = 1
+fog_depth_begin = 45.0
+fog_depth_end = 225.0
+fog_sun_scatter = 0.0
+fog_sky_affect = 0.0
+
+[sub_resource type="ShaderMaterial" id="asphalt"]
+shader = ExtResource("5_floor")
+shader_parameter/aggregate = ExtResource("6_asphalt")
+shader_parameter/relief = ExtResource("7_normal")
+shader_parameter/lane_center = 16.4
+
+[sub_resource type="PlaneMesh" id="yard"]
+material = SubResource("asphalt")
+size = Vector2(48, 64)
+
+[sub_resource type="BoxShape3D" id="yard_shape"]
+size = Vector3(48, 0.3, 64)
+
+[sub_resource type="StandardMaterial3D" id="concrete"]
+albedo_texture = ExtResource("18_stone")
+albedo_color = Color(0.47, 0.46, 0.43, 1)
+uv1_triplanar = true
+roughness = 0.94
+
+[sub_resource type="BoxMesh" id="curb_end"]
+material = SubResource("concrete")
+size = Vector3(48, 0.46, 0.38)
+
+[sub_resource type="BoxShape3D" id="end_shape"]
+size = Vector3(48, 0.46, 0.38)
+
+[sub_resource type="BoxMesh" id="curb_side"]
+material = SubResource("concrete")
+size = Vector3(0.38, 0.46, 63.24)
+
+[sub_resource type="BoxShape3D" id="side_shape"]
+size = Vector3(0.38, 0.46, 63.24)
+
+[sub_resource type="StandardMaterial3D" id="outer_ground"]
+albedo_texture = ExtResource("17_grass")
+albedo_color = Color(0.61, 0.58, 0.55, 1)
+uv1_scale = Vector3(140, 140, 1)
+texture_filter = 5
+roughness = 1.0
+
+[sub_resource type="PlaneMesh" id="horizon"]
+material = SubResource("outer_ground")
+size = Vector2(400, 400)
+
+[node name="GolYard" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.725, 1.19, 0)
+light_color = Color(1, 0.975, 0.95, 1)
+light_energy = 0.70
+shadow_opacity = 0.84
+shadow_enabled = true
+shadow_bias = 0.035
+directional_shadow_max_distance = 55.0
+
+[node name="YardReflection" type="ReflectionProbe" parent="."]
+position = Vector3(0, 7, 0)
+size = Vector3(53, 14, 69)
+origin_offset = Vector3(18.2, -5.9, 8)
+cull_mask = 1
+reflection_mask = 524288
+box_projection = true
+enable_shadows = true
+max_distance = 160.0
+
+[node name="Horizon" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.2, 0)
+layers = 3
+cast_shadow = 0
+mesh = SubResource("horizon")
+
+[node name="Trees" type="Node3D" parent="."]
+
+[node name="East" parent="Trees" instance=ExtResource("11_tree")]
+position = Vector3(25.7, -0.2, 9.4)
+rotation = Vector3(0, -0.38, 0)
+scale = Vector3(9, 9, 9)
+
+[node name="EastGate" parent="Trees" instance=ExtResource("12_tree")]
+position = Vector3(27.4, -0.2, -4.5)
+scale = Vector3(11, 11, 11)
+
+[node name="North" parent="Trees" instance=ExtResource("11_tree")]
+position = Vector3(13, -0.2, -36)
+rotation = Vector3(0, 1.53, 0)
+scale = Vector3(8, 8, 8)
+
+[node name="West" parent="Trees" instance=ExtResource("12_tree")]
+position = Vector3(-26.5, -0.2, 2.5)
+scale = Vector3(10, 10, 10)
+
+[node name="Ground" type="StaticBody3D" parent="."]
+metadata/surface = "asfalto"
+
+[node name="Asphalt" type="MeshInstance3D" parent="Ground"]
+layers = 3
+cast_shadow = 0
+mesh = SubResource("yard")
+
+[node name="Collision" type="CollisionShape3D" parent="Ground"]
+position = Vector3(0, -0.15, 0)
+shape = SubResource("yard_shape")
+
+[node name="Curbs" type="StaticBody3D" parent="."]
+metadata/surface = "calçada"
+
+[node name="North" type="CollisionShape3D" parent="Curbs"]
+position = Vector3(0, 0.23, -31.81)
+shape = SubResource("end_shape")
+
+[node name="Concrete" type="MeshInstance3D" parent="Curbs/North"]
+layers = 3
+mesh = SubResource("curb_end")
+
+[node name="South" type="CollisionShape3D" parent="Curbs"]
+position = Vector3(0, 0.23, 31.81)
+shape = SubResource("end_shape")
+
+[node name="Concrete" type="MeshInstance3D" parent="Curbs/South"]
+layers = 3
+mesh = SubResource("curb_end")
+
+[node name="West" type="CollisionShape3D" parent="Curbs"]
+position = Vector3(-23.81, 0.23, 0)
+shape = SubResource("side_shape")
+
+[node name="Concrete" type="MeshInstance3D" parent="Curbs/West"]
+layers = 3
+mesh = SubResource("curb_side")
+
+[node name="East" type="CollisionShape3D" parent="Curbs"]
+position = Vector3(23.81, 0.23, 0)
+shape = SubResource("side_shape")
+
+[node name="Concrete" type="MeshInstance3D" parent="Curbs/East"]
+layers = 3
+mesh = SubResource("curb_side")

@@ -1,0 +1,13 @@
+{
+  "files": ["solo-dos-quintais.jpg", "solo-dos-quintais-normal.jpg"],
+  "use": "Albedo e normal OpenGL do terreno, da serapilheira nos canteiros e da drenagem em brita. Cada amostra tem oito pixels de margem repetida para filtragem.",
+  "source": "Poly Haven",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://polyhaven.com/license",
+  "tiles": [
+    {"position": "superior esquerdo", "source": "https://polyhaven.com/a/leafy_grass"},
+    {"position": "superior direito", "source": "https://polyhaven.com/a/forest_ground_05"},
+    {"position": "inferior esquerdo", "source": "https://polyhaven.com/a/gravel_ground_01"},
+    {"position": "inferior direito", "source": "https://polyhaven.com/a/leaf_scattered_gravel"}
+  ]
+}

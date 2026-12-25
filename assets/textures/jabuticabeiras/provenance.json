@@ -3,6 +3,39 @@
   "use": "Texturas originais da Rua das Jabuticabeiras. Os vãos, os recuos, as soleiras e as coberturas são geometria do jogo. A folhagem usa o ramo com alfa em planos fixos nas copas.",
   "assets": [
     {
+      "file": "encosta-do-mirante.jpg",
+      "use": "Panorama da margem oposta. A água e o céu compartilham a projeção angular dessa imagem.",
+      "generator": "OpenAI ImageGen, ferramenta integrada. Arte original.",
+      "prompt": "Panorama fotográfico de uma baía brasileira vista a 1,5–2 km. Mar aberto no terço inferior, margem horizontal, promontório baixo à esquerda e casas caiadas com telhados de barro entre mata atlântica no centro e à direita. Camadas de serras ao longe e pico arredondado de granito. Sol da tarde vindo da esquerda, céu azul com cúmulos, sem primeiro plano."
+    },
+    {
+      "file": "cascas-da-feira.jpg",
+      "use": "Albedo de tomate, batata, laranja e banana projetado sobre as malhas individuais da mercearia.",
+      "generator": "OpenAI ImageGen, ferramenta integrada.",
+      "prompt": "Photorealistic cross-polarized albedo texture swatches for use as UV skins on actual 3D grocery produce meshes. A single perfectly square sheet precisely divided into a 2x2 grid of four seamless, flat orthographic dermatological macro surface fields, no borders or gutters. Each quadrant edge to edge is the texture of ONE kind of intact fruit or vegetable epidermis spread flat, no spherical silhouettes, no objects, no stems, no backgrounds, text, specular highlights or directional illumination. Top left: ripe Brazilian salad tomato skin, rich natural deep vermilion with understated irregular orange ripening, scattered very fine pale lenticels, subtle natural marbling; no cuts, no slices. Top right: fresh unpeeled Asterix and yellow Brazilian potato epidermis, earthy warm ochre/tan taupe with very fine cork reticulation, sparse shallow potato eyes and tiny natural dark tan soil motes, no cartoon dots. Bottom left: ripe sweet orange rind, orange natural light and dark pigment variation, tightly dimpled citrus oil glands, realistic subtleties. Bottom right: ripe Brazilian banana prata peel, warm subdued banana yellow with faint green transitioning to ochre blush, tiny variable faint brown freckles and a few thin irregular rub marks, faint waxy longitudinal fibres along the vertical dimension. Each quadrant should depict an approximately 12 cm by 12 cm flat field at the same magnification, European physical material scan library quality, broad smooth hue variations but preserve fine grain, high resolution, shadowless overcast neutral color. Perfectly sharp throughout, no vignettes, no cast shadows, no printed labels, no person. All four textures fill exactly 50% by 50%."
+    },
+    {
+      "file": "rotulos-da-baia.svg",
+      "use": "Quatro rótulos envolvidos nas embalagens do hortifrúti.",
+      "generator": "Arte vetorial original do projeto, com contornos de DejaVu Sans e Serif.",
+      "font_license": "../../fonts/jabuticabeiras/DejaVu-LICENSE.txt"
+    },
+    {
+      "file": "madeira-serrada.jpg",
+      "normal": "madeira-serrada-normal.jpg",
+      "use": "Pranchas serradas das caixas, bancadas e peças de marcenaria.",
+      "author": "Dimitrios Savva",
+      "source": "https://polyhaven.com/a/raw_plank_wall",
+      "license": "CC0 1.0",
+      "assembly": "Recorte de 1824 × 560 a partir de (1744,1170) dos mapas diffuse e normal OpenGL de 4K, reamostrado para 1024 × 512. O gerador de alvenaria orienta os veios segundo o comprimento de cada peça."
+    },
+    {
+      "file": "cartaz-circular.svg",
+      "use": "Itinerário impresso no painel lateral do abrigo.",
+      "generator": "Ilustração vetorial original do projeto. Lettering em contornos de DejaVu Sans.",
+      "font_license": "../../fonts/jabuticabeiras/DejaVu-LICENSE.txt"
+    },
+    {
       "file": "baia-do-mirante.png",
       "use": "Costa distante, casas e lâmina de água além do mirante no lado norte da rua.",
       "prompt": "Use case: photorealistic natural environment. Wide 2:1 landscape panoramic distant backplate for a realistic driving videogame. Eye level seen from a gently elevated street overlooking a large quiet silver-blue bay nestled among the low green coastal mountains of SOUTHERN BRAZIL. No part of the street appears in the photograph: only FAR scenery at least a kilometre away, like a 65mm camera zoom landscape of open water, coastal settlement and hills. Composition is important: upper 40% softly luminous ivory warm grey sky with the barest wisps. At the FAR LEFT near the 55% vertical level, broad calm pale honey-grey water merges into haze with a faint headland behind it. The distant ridgeline rises gently towards the RIGHT, reaching 30% from the top at far right. The middle is all tranquil bay, with a fine ribbon of small, genuinely photographic pale low-rise houses and terracotta rooftops along the far SHORE at center-right, subtly visible against forested lower slopes. Layer after layer of receding rounded hills, dusty sage in middle distance to lavender-grey haze far away. Water continues across the lower half, gentle tiny specular striations of a light breeze, muted silvery warm blue. Warm hazy late afternoon daylight, natural color and local texture, credible illuminated atmosphere matched to an older Brazilian town. Gentle contrast and considerable aerial perspective. No foreground objects, trees, railing, roads, fences, people, boats in foreground, graphics, letters, city towers, sun disk or photo border. This asset is optically distant; preserve readable mountains and shore at small screen sizes."
@@ -14,8 +47,33 @@
     },
     {
       "file": "materiais-da-pista.png",
-      "use": "Atlas de asfalto recapeado, betume gasto, concreto e resíduos finos junto à sarjeta. A pista usa os materiais com a máscara de reparos e o relevo da foto.",
-      "prompt": "Use case: photorealistic-natural. Asset type: production color atlas for physically based road surfaces in the original southern Brazilian driving game Wave. Perfect square bitmap with EXACTLY four tightly adjacent, equally sized square quadrant photographs meeting at x=50% and y=50%, no dividing bars, no borders. Each quadrant is a separate true perpendicular orthographic cross-polarized 90-degree photographic scan, neutral even daylight, no AO or baked highlights. Top left: cold-coal black, tightly compacted smooth asphalt overlay laid in a municipality utility trench, mixed 2-5mm angular blue slate fines, restrained local variation and small silica flecks; 1.8 metres square. Top right: heavily trafficked older road pavement with weathered gray-taupe bitumen, faint blush of pale rusty quartzites, flat aggregate embedded in dark binder, local scuffs and frayed binder but no dominant crack, 2.4 metres square. Bottom left: weathered pale stone-gray scored Brazilian poured sidewalk concrete with dense fine aggregate, shallow shoe scuffs, local grime and mica, homogeneous flat surface with no seams, 1.7 metres square. Bottom right: dark dusty old gray-black gutter grit and fine dry rust-brown mineral dust mixed into smoothed bitumen, angular fragments with a scattering of minute dry plant fibers, full coverage no physical objects or edges, 1.4 metres square. Grain dimensions small and plausible. Every quadrant is full-bleed and intended to tile alone, genuine photomacro mineral variation, quiet dynamic range. No objects, landscape, markings, artwork, lettering, large stones, puddles, perspective, shadows, different tile count, decorative visuals, or patterned edges."
+      "normal": "materiais-da-pista-normal.jpg",
+      "generator": "ambientCG. Fotogrametria de superfície para Asphalt019, Asphalt021 e Concrete034. Material procedural do autor para Asphalt012.",
+      "license": "CC0 1.0 Universal",
+      "license_url": "https://docs.ambientcg.com/license/",
+      "tiles": [
+        {
+          "quadrant": "superior esquerdo",
+          "material": "reparo asfáltico",
+          "source": "https://ambientcg.com/a/Asphalt012"
+        },
+        {
+          "quadrant": "superior direito",
+          "material": "pavimento com fissuras",
+          "source": "https://ambientcg.com/a/Asphalt021"
+        },
+        {
+          "quadrant": "inferior esquerdo",
+          "material": "concreto de passeio",
+          "source": "https://ambientcg.com/a/Concrete034"
+        },
+        {
+          "quadrant": "inferior direito",
+          "material": "betume e sedimento na sarjeta",
+          "source": "https://ambientcg.com/a/Asphalt019"
+        }
+      ],
+      "assembly": "Arquivos Color e NormalGL dos pacotes 1K-JPG, reamostrados para 488 × 488 px por quadrante. Bordas periódicas de 12 px completam cada célula de 512 px. O shader recupera as proporções físicas do concreto de 1,10 × 0,55 m e do asfalto fissurado de 1,85 × 1,85 m."
     },
     {
       "file": "ceu-diurno-da-serra.png",
@@ -24,8 +82,12 @@
     },
     {
       "file": "asfalto-brita-diurno.png",
-      "use": "Textura do agregado do asfalto e fonte para o mapa de relevo do piso.",
-      "prompt": "Use case: photorealistic-natural. Asset type: square production PBR albedo texture for the patched asphalt of a Brazilian hillside street in the original driving game Wave. An exactly perpendicular, orthographic and seamless 3.6 by 3.6 metre photographic scan of dry dense dark slate grey rolled asphalt, with visible naturally irregular pale rounded chips of granite and basalt 3 to 12 millimetres, a few shallow honey-brown minerals, rich angular microstructure and non-regular fine pores. Medium-aged stone embedded in muted binder. Gentle clusters of slightly more worn material on centimetre scale. Even coverage from edge to edge so it tiles silently, natural medium-to-dark gray level, low overall contrast and convincing local grain. Diffuse cross-polarized daylight, flat albedo with no specular highlights or directional shading, entire square filled to edges. No pavement lines, potholes, large cracks, repairs, leaves, stains, border, writing, road perspective, objects, labels or text. Photographic surface detail only."
+      "normal": "asfalto-brita-normal.jpg",
+      "generator": "ambientCG, fotogrametria de superfície",
+      "license": "CC0 1.0 Universal",
+      "license_url": "https://docs.ambientcg.com/license/",
+      "source": "https://ambientcg.com/a/Asphalt015",
+      "assembly": "Color e NormalGL do pacote Asphalt015_1K-JPG a 1024 × 1024 px, em PNG e JPEG qualidade 95. O shader combina o agregado e os canais de desgaste por trecho."
     },
     {
       "file": "sobrados.png",

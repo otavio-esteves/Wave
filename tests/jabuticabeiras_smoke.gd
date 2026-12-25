@@ -21,10 +21,17 @@ func _initialize() -> void:
 func _run() -> void:
 	RenderingServer.set_render_loop_enabled(false)
 	var startup: String = ProjectSettings.get_setting("application/run/main_scene")
-	_check(startup == STREET, "the street is the opening world")
+	_check(startup == "res://scenes/ui/main_menu.tscn", "Wave opens at the main menu")
 	if change_scene_to_file(startup) != OK:
 		quit(1)
 		return
+	await scene_changed
+	var street_choice := current_scene.get_node_or_null("%Street") as Button
+	if street_choice == null:
+		quit(1)
+		return
+	_check(root.gui_get_focus_owner() == current_scene.get_node("%Gol"), "the menu focuses the Gol first")
+	street_choice.pressed.emit()
 	await scene_changed
 	if current_scene.scene_file_path != STREET:
 		quit(1)
@@ -43,6 +50,10 @@ func _run() -> void:
 	var shelves := street.get_node_or_null("PadariaPrateleiras") as MeshInstance3D
 	_check(glass != null and shelves != null and glass.position.distance_to(shelves.position) > 1.0,
 		"the bakery display packages its glass and recessed interior")
+	_check_market_display(street)
+	var driving_camera := world.get_node("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	_check(glass != null and driving_camera.is_position_in_frustum(glass.global_position),
+		"the opening chase view frames the bakery display before the Gol starts moving")
 	var garage_car := street.find_child("service_car_*", false, false) as MultiMeshInstance3D
 	_check(garage_car != null and garage_car.multimesh.instance_count == 1,
 		"the workshop has the modeled service car on its lift")
@@ -92,12 +103,25 @@ func _run() -> void:
 	_check_frontage_contacts(street)
 	_check_graphics(world, street)
 
+	# The side sign faces the approaching driver before the front of the shop
+	# is visible around the bend. Check it from the production moving camera.
+	var produce_sign: Label3D
+	for sign_node in street.find_children("*", "Label3D", false, false):
+		var sign := sign_node as Label3D
+		if sign.text == "HORTIFRÚTI":
+			produce_sign = sign
+			break
+	var saw_grocer := false
 	var stayed_on_road := true
 	var furthest := Layout.SPAWN_STATION
 	for tick in 1650:
 		var point := Vector2(_car.global_position.x, _car.global_position.z)
 		var site := Layout.coordinates(point)
 		furthest = maxf(furthest, site.y)
+		if not saw_grocer and produce_sign != null and site.y >= 110.0 and site.y < 130.0:
+			var to_eye := driving_camera.global_position - produce_sign.global_position
+			saw_grocer = (driving_camera.is_position_in_frustum(produce_sign.global_position)
+				and to_eye.dot(produce_sign.global_basis.z) > 0.0 and to_eye.length() < produce_sign.visibility_range_end)
 		if site.y > 174.0:
 			break
 		stayed_on_road = stayed_on_road and _car.is_on_floor() and _car.surface_name == "asfalto"
@@ -116,6 +140,7 @@ func _run() -> void:
 		Input.action_release(action)
 	_check(furthest > 174.0 and stayed_on_road and Layout.grade(50.0) - Layout.grade(155.0) > 6.0,
 		"the Gol follows the downhill coastal bend on asphalt")
+	_check(saw_grocer, "the driver sees the uphill return of the corner grocery on the coastal approach")
 	_check(absf(chase_arm.rotation.y) < 0.02, "the departure orbit settles behind the moving car")
 
 	var hud := world.get_node("HUD")
@@ -130,14 +155,21 @@ func _run() -> void:
 	var instruments := _car.get_node("Visuals/Body/Instruments")
 	var face := instruments.get_child(0) as MeshInstance3D
 	var dials := face.get_active_material(0) as ShaderMaterial
-	_check(dials.get_shader_parameter("dial_print") is Texture2D and float(dials.get_shader_parameter("rpm")) > 0,
-		"the cockpit renders its printed instrument scales and live tachometer")
 	var speed_needle := instruments.get_node("SpeedNeedle") as MeshInstance3D
-	var rev_needle := instruments.get_node("RevNeedle") as MeshInstance3D
-	var rev_angle := -deg_to_rad(139.0 + 262.0 * float(dials.get_shader_parameter("rpm")))
-	_check(speed_needle.mesh == rev_needle.mesh and instruments.has_node("InstrumentGlass")
-		and absf(angle_difference(rev_needle.rotation.z, rev_angle)) < 0.002,
-		"the mechanical needles align with the printed scale behind their acrylic cover")
+	var fuel := instruments.get_node("FuelNeedle") as MeshInstance3D
+	var coolant := instruments.get_node("TemperatureNeedle") as MeshInstance3D
+	_check(dials.get_shader_parameter("dial_print") is Texture2D and instruments.has_node("InstrumentGlass")
+		and is_zero_approx(speed_needle.position.x) and fuel.position.x < 0 and coolant.position.x > 0
+		and fuel.scale.x < speed_needle.scale.x and coolant.scale.x < speed_needle.scale.x,
+		"the central speedometer sits between the smaller fuel and coolant gauges behind the acrylic cover")
+	var previous_velocity := _car.velocity
+	_car.velocity = _car.global_basis.x * (100.0 / 3.6)
+	instruments._process(2.0)
+	_check(absf(angle_difference(speed_needle.rotation.z, -deg_to_rad(270.0))) < 0.002
+		and absf(angle_difference(float(dials.get_shader_parameter("pointer_angle")), -speed_needle.rotation.z)) < 0.002,
+		"at 100 km/h the pointer and its shadow reach the midpoint of the 200 km/h scale")
+	_car.velocity = previous_velocity
+	instruments._process(2.0)
 	var body := _car.get_node("Visuals/Body") as MeshInstance3D
 	for surface in body.mesh.get_surface_count():
 		var base := body.mesh.surface_get_material(surface)
@@ -189,8 +221,37 @@ func _run() -> void:
 	await _frames(2)
 	_check(current_scene == world and not paused, "resume returns to the same street session")
 	await FixtureAudio.drain(self)
+	hud.set_paused(true)
+	hud.buttons.get_node("MainMenu").pressed.emit()
+	await scene_changed
+	_check(current_scene.scene_file_path == startup and not paused, "the street returns to a usable main menu")
 	print("Rua das Jabuticabeiras: %d checks, %d failures" % [_checks, _failures])
 	quit(int(_failures > 0))
+
+
+func _check_market_display(street: Node) -> void:
+	var stock := street.get_node_or_null("ExpositorDaMercearia") as MeshInstance3D
+	if stock == null or stock.mesh == null:
+		_check(false, "the corner shop packages its produce")
+		return
+	var mesh := stock.mesh
+	var finish := mesh.surface_get_material(0) as ShaderMaterial
+	_check(finish != null and finish.get_shader_parameter("skin_albedo") == preload("res://assets/textures/jabuticabeiras/cascas-da-feira.jpg"),
+		"the produce uses the skin texture on the modeled fruit")
+	# A printed crate has at most two surface directions. Check the range
+	# of normals per crop so a single display card cannot satisfy the test.
+	var arrays := mesh.surface_get_arrays(0)
+	var surfaces: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var directions := [0, 0, 0, 0]
+	for i in normals.size():
+		var crop := floori(surfaces[i].x + 0.001)
+		if crop < 0 or crop >= directions.size():
+			continue
+		var n := normals[i]
+		var axis := n.abs().max_axis_index()
+		directions[crop] |= 1 << (axis * 2 + int(n[axis] > 0.0))
+	_check(directions == [63, 63, 63, 63], "tomatoes, potatoes, oranges and bananas have rounded surfaces on every axis")
 
 
 func _check_vegetation_visibility(street: Node) -> void:
@@ -232,7 +293,6 @@ func _check_tree_library(street: Node) -> void:
 	var shoot_colors := 0
 	var shaded_trees := 0
 	var mature := 0
-	var on_seaward_slope := 0
 	var stair_shade := false
 	const LIBRARY := "res://assets/models/trees/"
 	for file in DirAccess.get_files_at(LIBRARY):
@@ -263,10 +323,6 @@ func _check_tree_library(street: Node) -> void:
 			var location := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z))
 			if size.x >= 6.45 and size.y >= 4.5:
 				mature += 1
-			var road_height := Layout.grade(location.y)
-			if (location.y > 95.0 and location.x < -Layout.paving_edge(location.y)
-					and frame.origin.y < road_height - 0.65 and frame.origin.y + size.x > road_height + 4.0):
-				on_seaward_slope += 1
 			if absf(location.y - 32.0) < 2.0 and location.x > 0.0:
 				stair_shade = size.x > 7.8 and size.y > 5.0
 		if sample.has_node("Jabuticabas") and street.find_child("fruit_" + id + "_*", false, false) != null:
@@ -301,7 +357,32 @@ func _check_tree_library(street: Node) -> void:
 	_check(shoot_colors == 15, "the street preserves the library's shoot colors in every canopy")
 	_check(fused_trunks == 15, "all fifteen models package fused bark, grain coordinates and lighting response maps")
 	_check(stair_shade and mature >= 8, "a mature tree shades the staircase and full crowns frame the neighborhood")
-	_check(on_seaward_slope == 3, "three jabuticabeiras grow below the coastal railing with the bay visible above")
+	_check_coastal_trees(street)
+
+
+func _check_coastal_trees(street: Node) -> void:
+	var count := 0
+	var rooted_on_bank := true
+	var adult_gaps := [false, false, false]
+	var stations := [98.8, 125.4, 158.3]
+	for tree: MultiMeshInstance3D in street.find_children("crown_jabuticabeira_*", "MultiMeshInstance3D", false, false):
+		for i in tree.multimesh.instance_count:
+			var frame: Transform3D = tree.transform * tree.multimesh.instance_transforms[i]
+			var location := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z))
+			if location.x >= 0.0 or location.y < 90.0 or location.y > 175.0:
+				continue
+			count += 1
+			var size := _visible_tree_size(tree, i)
+			var road := Layout.grade(location.y)
+			rooted_on_bank = rooted_on_bank and location.x < -Layout.paving_edge(location.y) and frame.origin.y + size.x > road + 4.0
+			# The bluff begins at the lookout. The first tree grows on its approach.
+			if location.y >= 104.0:
+				rooted_on_bank = rooted_on_bank and frame.origin.y < road - 0.65
+			for gap in stations.size():
+				if absf(location.y - stations[gap]) < 2.0 and size.x >= 9.5 and size.y >= 9.3:
+					adult_gaps[gap] = true
+	_check(count == 6 and rooted_on_bank, "%d jabuticabeiras frame the bend outside the paved walk" % count)
+	_check(not adult_gaps.has(false), "broad mature crowns occupy the three openings along the coastal bend")
 
 
 func _has_canopy_light(mesh: Mesh) -> bool:
@@ -316,8 +397,8 @@ func _has_canopy_light(mesh: Mesh) -> bool:
 	return high - low > 40
 
 
-func _visible_tree_size(tree: MultiMeshInstance3D) -> Vector2:
-	var frame: Transform3D = tree.transform * tree.multimesh.instance_transforms[0]
+func _visible_tree_size(tree: MultiMeshInstance3D, instance_index := 0) -> Vector2:
+	var frame: Transform3D = tree.transform * tree.multimesh.instance_transforms[instance_index]
 	var station := Layout.coordinates(Vector2(frame.origin.x, frame.origin.z)).y
 	var across := Layout.right(station)
 	var arrays := tree.multimesh.mesh.surface_get_arrays(0)
@@ -421,9 +502,10 @@ func _check_graphics(world: Node, street: Node) -> void:
 	var lens := world.get_node("ChaseCamera")
 	_check(enamel != null and enamel.get_shader_parameter("sky_panorama") == panorama
 		and enamel.get_shader_parameter("street_radiance") == preload("res://assets/textures/hatch_1000/reflexos-da-rua.jpg")
-		and enamel.get_shader_parameter("street_light_volume") == pavement.get_shader_parameter("street_light_volume")
-		and is_equal_approx(lens.base_fov, 61.0),
-		"the daylight car finish and closer driving lens are active on the street")
+		and enamel.get_shader_parameter("street_light_volume") == pavement.get_shader_parameter("street_light_volume"),
+		"the car finish uses the street daylight, reflections and indirect lighting")
+	_check(is_equal_approx(lens.base_fov, 66.0) and is_equal_approx(lens.height, 1.76),
+		"the street uses the lower chase camera and wider view of the facades")
 	var surface_bake: Texture2D = pavement.get_shader_parameter("surface_bake")
 	_check(surface_bake != null and surface_bake.get_width() > 0, "the street packages its offline surface lighting")
 	var light_volume: Texture2D = pavement.get_shader_parameter("street_light_volume")

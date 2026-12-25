@@ -7,7 +7,7 @@ const InteriorLight = preload("res://scripts/vehicle/hatch_cabin_light.gd")
 const CabinShadow = preload("res://scripts/vehicle/hatch_cabin_shadow.gd")
 const Cockpit = preload("res://scripts/vehicle/hatch_cockpit_layout.gd")
 const DIAL_PRINT = preload("res://assets/textures/hatch_1000/instrumentos.png")
-const TACHOMETER_MAX := 7000.0
+const SPEEDOMETER_MAX_KMH := 200.0
 const MIRROR_CAPTURE_PERIOD_USEC := 33_333
 const CENTRE_MIRROR_PERIOD_USEC := 45_000
 const SIDE_MIRROR_PERIOD_USEC := 65_000
@@ -26,7 +26,7 @@ class MirrorGlass extends MeshInstance3D:
 var street_radiance: Texture2D
 var windshield_residue := 0.0
 var ambient_daylight := 1.0
-var _needles: Array[MeshInstance3D] = []
+var _speed_needle: MeshInstance3D
 var _needle_finish: ShaderMaterial
 var _glass_finish: ShaderMaterial
 var _face: ShaderMaterial
@@ -53,8 +53,8 @@ var _day_and_night: Node
 
 func _ready() -> void:
 	_wheel = _body.get_node("SteeringWheel")
-	InteriorLight.install(_body, street_radiance, WaveSettings.graphics.material_detail)
-	InteriorLight.install(_wheel, street_radiance, WaveSettings.graphics.material_detail)
+	InteriorLight.install(_body, street_radiance, WaveSettings.graphics.material_detail, _car)
+	InteriorLight.install(_wheel, street_radiance, WaveSettings.graphics.material_detail, _car)
 	_wheel.set_instance_shader_parameter("part_origin", _wheel.position)
 	position = Cockpit.DIAL_CENTER
 	rotation.x = -0.07
@@ -79,19 +79,19 @@ func _make_gauges(face_z: float) -> void:
 	_make_gauge_surrounds(face_z)
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# The ivory pointer is a thin lit strip with a rounded heel at the
+	# The amber pointer is a thin lit strip with a rounded heel at the
 	# spindle. Its parallel edges stay readable near the end of the scale.
 	var heel := Vector3(-0.0055, 0, 0)
 	var sections := [Vector2(-0.0032, 0.0011), Vector2(0.0040, 0.00145),
-		Vector2(0.0435, 0.00080), Vector2(0.0475, 0.00030)]
+		Vector2(0.052, 0.00080), Vector2(0.056, 0.00030)]
 	var ridge_height := 0.00060
 	_gauge_triangle(tool, heel, Vector3(sections[0].x, sections[0].y, 0),
-		Vector3(sections[0].x, -sections[0].y, 0), Color("dcc4a1"))
+		Vector3(sections[0].x, -sections[0].y, 0), Color("ae4a19"))
 	for i in sections.size() - 1:
 		var a: Vector2 = sections[i]
 		var b: Vector2 = sections[i + 1]
 		for side: float in [-1, 1]:
-			var lacquer := Color("fff1d2") if side > 0 else Color("e4caaa")
+			var lacquer := Color("ff903c") if side > 0 else Color("de6722")
 			var u := Vector3(a.x, side * a.y, 0)
 			var v := Vector3(b.x, side * b.y, 0)
 			var r := Vector3(a.x, 0, ridge_height)
@@ -102,22 +102,17 @@ func _make_gauges(face_z: float) -> void:
 		var a := Vector3(cos(TAU * i / 28.0), sin(TAU * i / 28.0), 0)
 		var b := Vector3(cos(TAU * (i + 1) / 28.0), sin(TAU * (i + 1) / 28.0), 0)
 		var cap := Vector3(0, 0, 0.0026)
-		_gauge_triangle(tool, a * 0.0041 + cap * 0.5, b * 0.0041 + cap * 0.5, a * 0.0034 + cap, Color("484843"))
-		_gauge_triangle(tool, a * 0.0034 + cap, b * 0.0041 + cap * 0.5, b * 0.0034 + cap, Color("484843"))
-		_gauge_triangle(tool, cap, a * 0.0034 + cap, b * 0.0034 + cap, Color("333532"))
+		_gauge_triangle(tool, a * 0.0057 + cap * 0.5, b * 0.0057 + cap * 0.5, a * 0.0047 + cap, Color("484843"))
+		_gauge_triangle(tool, a * 0.0047 + cap, b * 0.0057 + cap * 0.5, b * 0.0047 + cap, Color("484843"))
+		_gauge_triangle(tool, cap, a * 0.0047 + cap, b * 0.0047 + cap, Color("333532"))
 	_needle_finish = ShaderMaterial.new()
 	_needle_finish.shader = preload("res://assets/shaders/jabuticabeiras/instrument_needle.gdshader")
 	tool.set_material(_needle_finish)
 	var needle := tool.commit()
-	for x: float in [249, 775]:
-		var pivot := MeshInstance3D.new()
-		pivot.name = "SpeedNeedle" if x == 249 else "RevNeedle"
-		pivot.mesh = needle
-		pivot.layers = ChaseCamera.PLAYER_MESH_LAYER
-		pivot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		pivot.position = Vector3((x / 1024.0 - 0.5) * Cockpit.DIAL_SIZE.x, -Cockpit.DIAL_SIZE.y / 400.0, face_z + 0.0023)
-		add_child(pivot)
-		_needles.append(pivot)
+	_speed_needle = _mount_pointer(needle, "SpeedNeedle", Vector2(512, 213), face_z, 1.0, 148.0)
+	# Fuel and coolant have fixed readings until the vehicle simulates those systems.
+	_mount_pointer(needle, "FuelNeedle", Vector2(146, 217), face_z, 0.50, 235.0)
+	_mount_pointer(needle, "TemperatureNeedle", Vector2(878, 217), face_z, 0.50, 273.0)
 
 	tool = SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -145,16 +140,25 @@ func _make_gauges(face_z: float) -> void:
 	add_child(cover)
 
 
-# A single injection-moulded mask surrounds both instruments and the six
-# tell-tales. The lip sits between the print and the common acrylic cover.
+func _mount_pointer(mesh: Mesh, label: StringName, pixel: Vector2, face_z: float, size: float, angle: float) -> MeshInstance3D:
+	var pivot := MeshInstance3D.new()
+	pivot.name = label
+	pivot.mesh = mesh
+	pivot.layers = ChaseCamera.PLAYER_MESH_LAYER
+	pivot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var offset := (pixel - Vector2(512, 200)) * (Cockpit.DIAL_SIZE.x / 1024.0)
+	pivot.position = Vector3(offset.x, -offset.y, face_z + 0.0023)
+	pivot.rotation.z = -deg_to_rad(angle)
+	pivot.scale = Vector3.ONE * size
+	add_child(pivot)
+	return pivot
+
+
 func _make_gauge_surrounds(face_z: float) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x in [249, 775]:
-		_moulded_rim(tool, Rect2(x - 215, 12, 430, 378), 15, 6.5, 0.0027, face_z)
-	for col in 2:
-		for row in 3:
-			_moulded_rim(tool, Rect2(479 + 35 * col, 109 + row * 37, 31, 28), 4, 2.0, 0.0012, face_z)
+	for x in [146, 878]:
+		_moulded_rim(tool, Rect2(x - 107, 88, 214, 250), 7, 4.0, 0.0014, face_z)
 	var resin := StandardMaterial3D.new()
 	resin.albedo_color = Color("373938")
 	resin.roughness = 0.46
@@ -225,14 +229,12 @@ func _process(delta: float) -> void:
 		_body.set_instance_shader_parameter("windscreen_residue", windshield_residue if driving_inside else 0.0)
 	if driving_inside:
 		_speed = lerpf(_speed, _car.get_speed_kmh(), 1.0 - exp(-10.0 * delta))
-		var speed_fraction := clampf(_speed / 220.0, 0.0, 1.0)
-		var rev_fraction := clampf(_car.gearbox.rpm / TACHOMETER_MAX, 0.0, 1.0)
-		_needles[0].rotation.z = -deg_to_rad(139.0 + 262.0 * speed_fraction)
-		_needles[1].rotation.z = -deg_to_rad(139.0 + 262.0 * rev_fraction)
+		var speed_fraction := clampf(_speed / SPEEDOMETER_MAX_KMH, 0.0, 1.0)
+		var angle := deg_to_rad(148.0 + 244.0 * speed_fraction)
+		_speed_needle.rotation.z = -angle
 		_needle_finish.set_shader_parameter("backlight", 0.18 * daylight + (0.85 if _car.headlights_on else 0.015) * (1.0 - daylight))
 		_glass_finish.set_shader_parameter("daylight", daylight)
-		_face.set_shader_parameter("speed", speed_fraction)
-		_face.set_shader_parameter("rpm", rev_fraction)
+		_face.set_shader_parameter("pointer_angle", angle)
 		_face.set_shader_parameter("trip_metres", _trip_metres)
 		_face.set_shader_parameter("parking_brake", Input.is_action_pressed("handbrake"))
 		_face.set_shader_parameter("daylight", daylight)
@@ -284,7 +286,10 @@ func _mirror_panel(label: String, size: Vector2, mount: Transform3D, sight: Vect
 	var up := panel.sight.cross(right)
 	var image := ShaderMaterial.new()
 	image.shader = preload("res://assets/shaders/hatch_mirror.gdshader")
-	image.set_shader_parameter("street_radiance", preload("res://assets/textures/hatch_1000/reflexos-da-rua.jpg"))
+	if _car.finish_panorama != null and _car.finish_probe != null:
+		_car.bind_environment_capture(image)
+	else:
+		image.set_shader_parameter("street_radiance", preload("res://assets/textures/hatch_1000/reflexos-da-rua.jpg"))
 	image.set_shader_parameter("reflection_frame", mount.basis.inverse() * Basis(right, up, panel.sight))
 	image.set_shader_parameter("half_width_tangent", tan(deg_to_rad(fov * 0.5)))
 	image.set_shader_parameter("glass_aspect", size.x / size.y)

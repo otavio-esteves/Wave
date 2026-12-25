@@ -23,14 +23,15 @@ const POOLS := [
 	Vector4(57.1, 1.24, 2.81, 0.69), Vector4(91.8, -1.08, 3.02, 0.94),
 	Vector4(135.8, 0.64, 2.65, 0.86),
 ]
+# Saw-cut patches cluster at service connections. Most of the street has
+# only the rolling and oxidation marks of ordinary traffic.
 const REPAIRS := [
-	Rect2(-3.16, 12.5, 0.56, 11.0), Rect2(1.83, 24.7, 1.26, 2.9),
-	Rect2(-1.27, 14.0, 1.85, 5.6), Rect2(0.68, 29.0, 0.67, 9.8),
-	Rect2(-1.59, 42.0, 2.65, 1.19), Rect2(-2.24, 47.1, 0.51, 18.68),
-	Rect2(0.19, 76.22, 2.82, 5.23), Rect2(-2.96, 94.82, 1.29, 3.26),
-	Rect2(-0.66, 91.08, 2.14, 1.9), Rect2(1.91, 102.2, 1.13, 6.5),
-	Rect2(1.82, 106.14, 0.51, 14.03), Rect2(-0.67, 123.29, 2.85, 1.11),
-	Rect2(-3.11, 135.8, 1.28, 4.90), Rect2(1.47, 148.08, 2.68, 1.52), Rect2(-2.9, 167.3, 1.1, 4.2),
+	Rect2(-2.98, 11.3, 0.55, 8.4), Rect2(1.72, 24.4, 1.06, 1.9),
+	Rect2(2.10, 25.6, 0.61, 2.7), Rect2(-2.45, 43.1, 1.22, 2.55),
+	Rect2(-2.80, 45.2, 0.91, 0.90), Rect2(1.14, 63.2, 0.63, 7.11),
+	Rect2(1.41, 69.7, 0.82, 1.35), Rect2(-3.15, 97.6, 1.34, 2.8),
+	Rect2(1.82, 106.2, 0.49, 9.5), Rect2(-1.55, 128.4, 2.55, 0.91),
+	Rect2(-2.39, 150.3, 1.11, 1.96), Rect2(1.67, 172.0, 1.23, 2.65),
 ]
 
 var _coarse := FastNoiseLite.new()
@@ -62,6 +63,7 @@ func bake() -> ImageTexture:
 			var across := BOUNDS.position.x + (column + 0.5) / SIZE.x * BOUNDS.size.x
 			var coarse := _coarse.get_noise_2d(across * 1.53, station * 0.44)
 			var fine := _fine.get_noise_2d(across * 1.72, station)
+			var oxidized := _coarse.get_noise_2d(across * 0.57 + 38.9, station * 0.20)
 			var curb := maxf(width - absf(across), 0.0)
 			var gutter := (1.0 - smoothstep(0.085, gutter_width + 0.10, curb)) * (0.45 + coarse * 0.45)
 			var wheel := _wheel_track(across - sin(station * 0.092) * 0.18, station)
@@ -76,23 +78,27 @@ func bake() -> ImageTexture:
 			var tar := 0.0
 			for patch in active_repairs:
 				var local := Vector2(across, station) - patch.get_center()
-				local.x += 0.09 * sin(station * 2.2 + patch.position.x * 3.2) + fine * 0.10
-				local.y += local.x * sin(patch.position.y) * 0.34
+				# Saw cuts stay straight over metres, with chipped edges over centimetres.
+				local.x += 0.11 * sin(patch.position.y + local.y * 0.59) + fine * 0.080
+				local.y += local.x * sin(patch.position.y) * 0.32 + coarse * 0.18
 				var edge := local.abs() - patch.size * 0.5 + Vector2.ONE * 0.12
 				var distance := edge.max(Vector2.ZERO).length() + minf(maxf(edge.x, edge.y), 0.0) - 0.12
-				resurfaced = maxf(resurfaced, (1.0 - smoothstep(-0.06, 0.055, distance)) * (0.83 + coarse * 0.14))
-				tar = maxf(tar, (1.0 - smoothstep(0.011, 0.055, absf(distance))) * (0.51 + fine * 0.40))
+				var patch_age := 0.44 + 0.21 * sin(patch.position.y * 1.39)
+				resurfaced = maxf(resurfaced, (1.0 - smoothstep(-0.08, 0.095, distance)) * (patch_age + coarse * 0.15 + fine * 0.055))
+				tar = maxf(tar, (1.0 - smoothstep(0.009, 0.039, absf(distance))) * maxf(0.0, coarse - 0.08))
 			var separation := fposmod(station - across * 0.82 + coarse * 1.72, 21.6) - 3.89
 			var fault := smoothstep(-0.06, 0.34, coarse + fine * 0.30)
 			var crack := (1.0 - smoothstep(0.010, 0.044, absf(separation))) * fault
 			var fissure := separation + sin(across * 2.1 + station * 0.17) * 0.17
 			crack = maxf(crack, (1.0 - smoothstep(0.008, 0.038, absf(fissure))) * fault * 0.46)
-			var dirt := gutter * (0.79 - 0.38 * fine) + wheel * 0.22 + 0.24 * smoothstep(0.0, 0.42, coarse)
+			# Broad areas of weathered binder, dark wheel paths and dirty edges.
+			# This entire field is unique along the drive and costs one atlas read.
+			var patina := 0.55 + 0.48 * oxidized + 0.18 * coarse + 0.07 * fine - wheel * 0.19 + gutter * 0.20
 			var i := (row * SIZE.x + column) * 4
 			data[i] = _byte(water)
 			data[i + 1] = _byte(resurfaced)
 			data[i + 2] = _byte(maxf(tar, crack))
-			data[i + 3] = _byte(dirt)
+			data[i + 3] = _byte(patina)
 	var image := Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8, data)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
@@ -125,9 +131,9 @@ static func relief_for(source: Texture2D, strength: float, width_limit := 1024) 
 # Two courses of the Portuguese pavement motif. Bake the cut edges and the
 # shallow relief together so both disappear into the same mip level at a distance.
 static func mosaic_stones() -> ImageTexture:
-	const COLUMNS := 20
-	const ROWS := 40
-	const PIXELS := 24
+	const COLUMNS := 30
+	const ROWS := 54
+	const PIXELS := 16
 	const WIDTH := COLUMNS * PIXELS
 	const HEIGHT := ROWS * PIXELS
 	var random := RandomNumberGenerator.new()
@@ -138,11 +144,11 @@ static func mosaic_stones() -> ImageTexture:
 		var stagger := (row % 2) * 0.43 + random.randf_range(-0.14, 0.14)
 		offsets.append(stagger)
 		for column in COLUMNS:
-			var across := fposmod(column + 0.5 - stagger, COLUMNS) * 1.92 / COLUMNS
-			var along := (row + 0.5) * 3.76 / ROWS
-			var diamond := absf(across - 1.02) + absf(fposmod(along, 1.88) - 0.94) * 0.67
-			var basalt := absf(diamond - 0.44) < 0.060 or absf(across - 0.36) < 0.047 or absf(across - 1.69) < 0.046
-			var mineral := random.randf_range(0.04, 0.19) if basalt else random.randf_range(0.73, 0.97)
+			# Stone bands are selected by course. The courses themselves bend
+			# below, so joints follow the two colours around each crest.
+			var course := fposmod(column + 0.5 - stagger, COLUMNS)
+			var basalt := course < 4.6 or (course >= 14.0 and course < 19.5)
+			var mineral := random.randf_range(0.015, 0.155) if basalt else random.randf_range(0.72, 1.0)
 			stones.append(Vector3(mineral, random.randf_range(0.15, 0.27), random.randf_range(-0.09, 0.09)))
 	var relief := PackedByteArray()
 	var shade := PackedByteArray()
@@ -152,9 +158,12 @@ static func mosaic_stones() -> ImageTexture:
 		var v := (y + 0.5) / HEIGHT
 		for x in WIDTH:
 			var u := (x + 0.5) / WIDTH
-			var py := v * ROWS + 0.10 * sin(TAU * (u * 3.0 + v * 2.0)) + 0.045 * sin(TAU * (u * 9.0 - v * 3.0))
+			var curve := sin(TAU * v)
+			var stretched_u := u + 0.185 * curve + 0.022 * sin(2.0 * TAU * v + 0.35)
+			var stretched_v := v - 0.021 * cos(TAU * v) * sin(TAU * u)
+			var py := stretched_v * ROWS + 0.16 * sin(TAU * (u * 3.0 + v * 2.0)) + 0.055 * sin(TAU * (u * 9.0 - v * 3.0))
 			var row := posmod(floori(py), ROWS)
-			var px := u * COLUMNS + offsets[row] + 0.15 * sin(TAU * (v * 9.0 + u)) + 0.06 * sin(TAU * (u * 5.0 + v * 3.0))
+			var px := stretched_u * COLUMNS + offsets[row] + 0.13 * sin(TAU * (v * 9.0 + u)) + 0.06 * sin(TAU * (u * 5.0 + v * 3.0))
 			var stone := stones[row * COLUMNS + posmod(floori(px), COLUMNS)]
 			var local := Vector2(fposmod(px, 1.0) - 0.5, fposmod(py, 1.0) - 0.5)
 			var corner := local.abs()
@@ -163,7 +172,8 @@ static func mosaic_stones() -> ImageTexture:
 			var seated := smoothstep(0.020, 0.063, edge)
 			var index := y * WIDTH + x
 			relief[index] = roundi((0.12 + crown * (0.40 + stone.y + stone.z * local.x)) * 255.0)
-			shade[index] = roundi(lerpf(0.32, stone.x, seated) * 255.0)
+			var split_face := stone.x + stone.z * local.x + 0.025 * sin(float(row * 17) + local.y * 9.4)
+			shade[index] = roundi(clampf(lerpf(0.29, split_face, seated), 0.0, 1.0) * 255.0)
 	var height := Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_L8, relief)
 	height.bump_map_to_normal_map(1.65)
 	var normals := height.get_data()

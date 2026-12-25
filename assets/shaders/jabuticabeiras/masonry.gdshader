@@ -20,6 +20,11 @@ uniform bool material_detail = true;
 uniform bool use_baked_shadow = false;
 uniform bool has_weathering = false;
 uniform bool vertex_light_bake = false;
+uniform sampler2D facade_sun_depth : filter_nearest, repeat_disable;
+uniform bool has_facade_sun = false;
+uniform vec4 sun_atlas_u;
+uniform vec4 sun_atlas_v;
+uniform float sun_texels_per_meter = 12.0;
 
 varying vec3 site;
 varying vec4 vertex_field;
@@ -31,6 +36,32 @@ void vertex() {
 		vec3 normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 		vertex_field = street_light_at_nearest_slice(site + normal * 0.42);
 	}
+}
+
+// Compare depths before bilinear filtering. Each tap tests the plane of the
+// actual receiver at that tap, so a diagonal wall cannot shadow itself.
+float facade_sunlight(vec3 point, vec3 normal, float fallback) {
+	vec2 pixel = (vec2(dot(point, sun_atlas_u.xyz), dot(point, sun_atlas_v.xyz))
+		- vec2(sun_atlas_u.w, sun_atlas_v.w)) * sun_texels_per_meter - vec2(0.5);
+	ivec2 first = ivec2(floor(pixel));
+	if (any(lessThan(first, ivec2(0))) || any(greaterThanEqual(first + ivec2(1), textureSize(facade_sun_depth, 0)))) {
+		return fallback;
+	}
+	float depth = dot(point, sun_direction) + 0.065;
+	vec2 slope = -vec2(dot(normal, sun_atlas_u.xyz), dot(normal, sun_atlas_v.xyz))
+		/ (max(dot(normal, sun_direction), 0.12) * sun_texels_per_meter);
+	vec2 f = fract(pixel);
+	float visibility = 0.0;
+	for (int y = 0; y < 2; y++) {
+		for (int x = 0; x < 2; x++) {
+			ivec2 corner = ivec2(x, y);
+			vec2 delta = vec2(corner) - f;
+			float receiver = depth + dot(slope, delta);
+			float closest = texelFetch(facade_sun_depth, first + corner, 0).r;
+			visibility += step(closest, receiver) * (1.0 - abs(delta.x)) * (1.0 - abs(delta.y));
+		}
+	}
+	return visibility;
 }
 
 vec3 trim_sample(vec2 uv, vec2 quadrant) {
@@ -95,7 +126,10 @@ void fragment() {
 			ROUGHNESS -= drip * 0.14;
 		}
 		EMISSION = base * vec3(0.020, 0.027, 0.039) * occlusion;
-		if (kind > 4.5) {
+		if (kind > 3.5 && kind < 4.5) {
+			base = material_color * (vec3(0.46) + COLOR.rgb * 0.85);
+			ROUGHNESS = 0.83;
+		} else if (kind > 4.5) {
 			base = mix(material_color, base, 0.43);
 			ROUGHNESS = 0.46;
 		}
@@ -259,6 +293,34 @@ void fragment() {
 		EMISSION = base * 0.09;
 		ROUGHNESS = 0.59;
 		SPECULAR = 0.32;
+	} else if (kind > 22.5) {
+		// Small glazed tiles form the washable dado at the delivery door.
+		// Their light mineral joints and rounded glaze are only a few mm wide.
+		vec2 cell = floor(UV);
+		vec2 local = fract(UV);
+		vec2 edge = min(local, 1.0 - local);
+		float border = min(edge.x, edge.y);
+		float pixel = clamp(max(fwidth(UV.x), fwidth(UV.y)) * 0.5, 0.002, 0.30);
+		float glaze = smoothstep(0.014 - pixel, 0.018 + pixel, border);
+		float firing = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
+		float foot = 1.0 - smoothstep(0.04, 0.54, COLOR.a * 8.0 - 0.4);
+		vec3 joint = vec3(0.43, 0.43, 0.39) * (1.0 - foot * 0.20);
+		base = mix(joint, base * (0.87 + 0.15 * firing), glaze);
+		if (material_detail) {
+			vec2 bevel = sign(0.5 - local) * (1.0 - smoothstep(vec2(0.012), vec2(0.041), edge));
+			NORMAL_MAP = vec3(0.5 + bevel * vec2(-0.17, 0.17), 1.0);
+			NORMAL_MAP_DEPTH = glaze * (1.0 - smoothstep(0.025, 0.21, pixel));
+		}
+		ROUGHNESS = mix(0.94, 0.44 + foot * 0.11, glaze);
+		SPECULAR = 0.30;
+	} else if (kind > 21.5) {
+		// Coated cotton fades where each sewn panel is tensioned. Filter the
+		// warp and weft by their screen footprint to keep the cloth stable.
+		vec2 weave = sin(UV * vec2(910.0, 1150.0)) * (1.0 - smoothstep(vec2(0.001), vec2(0.006), fwidth(UV)));
+		float dust = has_weathering ? texture(weathering, site.xz * 0.29 + site.y * 0.11).g : 0.5;
+		base *= 0.95 + dust * 0.09 + (weave.x + weave.y) * 0.019;
+		ROUGHNESS = 0.91;
+		SPECULAR = 0.15;
 	} else {
 		// This inset is inside a single basalt face in the upper-left atlas
 		// quadrant. Its mineral grain can cross a block without a phantom joint.
@@ -301,7 +363,12 @@ void fragment() {
 		base *= mix(vec3(0.83, 0.86, 0.91), vec3(1.0), sky);
 		if (use_baked_shadow) {
 			float face = smoothstep(0.03, 0.60, dot(outward, sun_direction));
-			base *= mix(vec3(1.0), vec3(0.50, 0.61, 0.80), (1.0 - field.a) * face);
+			float solar = field.a;
+			if (has_facade_sun && face > 0.0) {
+				solar = facade_sunlight(site, outward, solar);
+			}
+			vec3 shaded = has_facade_sun ? vec3(0.52, 0.56, 0.62) : vec3(0.50, 0.61, 0.80);
+			base *= mix(vec3(1.0), shaded, (1.0 - solar) * face);
 		}
 		EMISSION += base * (vec3(0.18, 0.25, 0.33) * sky * 0.62
 			+ vec3(0.36, 0.25, 0.15) * field.b

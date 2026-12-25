@@ -58,6 +58,36 @@ def bake_seat_weave():
     pack_relief("mescla-1993", size, size, height, 0.80, .90, .09)
 
 
+def bake_ribbed_cloth():
+    """A 159 mm tile with 32 longitudinal graphite cords for the seat inserts."""
+    size, ribs = 512, 32
+    rng = Random(1000)
+    yarn_dye = [rng.uniform(-4, 4) for _ in range(ribs)]
+    phases = [rng.uniform(0, 2 * pi) for _ in range(ribs)]
+    colors = bytearray(size * size * 3)
+    relief = [0.0] * (size * size)
+    for y in range(size):
+        v = (y + 0.5) / size
+        for x in range(size):
+            u = (x + 0.5) * ribs / size
+            cord = int(u)
+            phase = phases[cord]
+            # The wool face rises over a chain of loops. Across each valley the
+            # closer weft shows through in short stitches.
+            crown = (0.5 - 0.5 * cos(2 * pi * u + 0.08 * sin(4 * pi * v + phase))) ** 0.45
+            loop = sin(2 * pi * (64 * v + u) + phase)
+            pick = cos(2 * pi * (96 * v + u / 2))
+            index = y * size + x
+            value = round(34 + 35 * crown + yarn_dye[cord] * crown
+                          + 5 * loop * crown + 4 * pick * (1 - crown) + rng.uniform(-4, 4))
+            colors[index * 3:index * 3 + 3] = bytes((value, value, value + 1))
+            relief[index] = 0.61 * crown + 0.05 * loop * crown + 0.04 * pick
+    image = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(colors)), GdkPixbuf.Colorspace.RGB,
+                                            False, 8, size, size, size * 3)
+    image.savev(str(ROOT / "tecido-canelado.jpg"), "jpeg", ["quality"], ["95"])
+    pack_relief("tecido-canelado", size, size, relief, 1.30, .90, .09)
+
+
 def bake_wheel_grain():
     """Remove the swatch lighting and wrap its own grain across both cut edges."""
     photo = GdkPixbuf.Pixbuf.new_from_file(str(ROOT / "poliuretano.jpg"))
@@ -136,6 +166,7 @@ def pack_relief(name, width, height, lum, strength, roughness, variation):
 if __name__ == "__main__":
     bake_cabin_surfaces()
     bake_seat_weave()
+    bake_ribbed_cloth()
     bake_wheel_grain()
     bake("aro-moldado", 3.2, .55, 1.05)
     bake("vinil-painel", 1.60, .71, .39)

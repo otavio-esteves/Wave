@@ -83,7 +83,7 @@ void fragment() {
 		float margin = smoothstep(0.45, 0.69, abs(glass_position.x));
 		float grain = drop_seed(floor(glass_position.xy * 125.0));
 		ALPHA += windscreen_residue * margin * smoothstep(0.76, 0.96, grain) * 0.085;
-	} else if (from_inside && uses_street_sky) {
+	} else if (from_inside && (uses_street_sky || use_environment_finish)) {
 		vec3 bounce = reflect(normalize(local_incident), normalize(pane_normal));
 		vec4 trim = textureLod(cabin_panorama, cabin_probe_uv(glass_position, bounce), 1.2);
 		float fresnel = 0.041 + 0.959 * pow(1.0 - facing, 5.0);
@@ -92,6 +92,25 @@ void fragment() {
 		ALBEDO = vec3(0.006, 0.018, 0.015);
 		EMISSION = trim.rgb * reflection_daylight * reflected * trim.a / coverage;
 		ALPHA = coverage;
+	} else if (use_environment_finish) {
+		// The two glass interfaces reflect the yard. Alpha blends the
+		// transmitted cabin, so divide out coverage from the reflected lobe.
+		float fresnel = 0.042 + 0.958 * pow(1.0 - facing, 5.0);
+		float coat = 2.0 * fresnel / (1.0 + fresnel);
+		if (OUTPUT_IS_SRGB) {
+			coat = pow(coat, 0.60);
+		}
+		float absorption = 1.0 - exp(-(front_pane ? 0.085 : 0.18) / max(facing, 0.25));
+		float coverage = coat + (1.0 - coat) * absorption;
+		ALBEDO = vec3(0.94, 0.98, 0.96) * coat / coverage;
+		METALLIC = 1.0;
+		ROUGHNESS = 0.065;
+		ALPHA = FRONT_FACING ? coverage : 0.035;
+		if (capture_half_size.x > 0.0) {
+			vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, normal));
+			vec3 site = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+			RADIANCE = vec4(yard_radiance(ray, site, rear_pane ? 1.65 : 1.25), 1.0);
+		}
 	} else {
 		vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, normal));
 		float blur = rear_pane ? 1.85 : 1.15;
@@ -127,7 +146,7 @@ void fragment() {
 		ALPHA = mix(ALPHA, 0.87, trace);
 	}
 	// One acid-etched maker's mark on the fixed quarter-light of each door.
-	if (uses_street_sky && abs(pane_normal.x) > 0.8) {
+	if ((uses_street_sky || use_environment_finish) && abs(pane_normal.x) > 0.8) {
 		vec2 uv = vec2((glass_position.z + 0.326) * -sign(glass_position.x) / 0.061,
 			(0.491 - glass_position.y) / 0.0305) + 0.5;
 		float frost = texture(tempered_mark, uv).a;

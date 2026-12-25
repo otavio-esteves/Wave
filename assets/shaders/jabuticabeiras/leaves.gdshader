@@ -102,9 +102,17 @@ void fragment() {
 		// The sun and sky have separate visibility samples. A blocked sunbeam
 		// should not remove indirect light from the same leaf a second time.
 		canopy_open = mix(0.83, 1.03, exposure) * mix(0.88, 1.0, skylight);
-		direct_open = mix(baked_sun ? 0.79 : 0.95, 1.0, canopy_light.x);
-		sky_open = mix(0.83, 1.0, canopy_light.y);
+		direct_open = mix(baked_sun ? 0.61 : 0.95, 1.0, canopy_light.x);
+		sky_open = mix(0.78, 1.0, canopy_light.y);
 		occlusion = mix(0.73, 1.0, canopy_light.y) * mix(0.88, 1.0, exposure);
+		float lit_tip = canopy_light.x * mix(0.50, 1.0, crown_lighting.z) * smoothstep(-0.36, 0.74, sunward);
+		float blade = smoothstep(0.06, 0.36, (leaf.g - leaf.r * 0.87) / max(leaf.g, 0.01));
+		// Light penetrates the chlorophyll at an exposed tip. Keep the
+		// same photographed shoot cooler in the shade of an upper branch.
+		float spread = lit_tip * blade * mix(0.62, 1.0, UV2.y);
+		leaf_color = mix(leaf_color, leaf_color * vec3(1.24, 1.09, 0.73)
+			+ vec3(0.047, 0.037, 0.003), spread);
+		tint *= mix(vec3(0.88, 0.97, 1.04), vec3(1.18, 1.08, 0.92), lit_tip);
 	}
 	ALBEDO = leaf_color * tint * canopy_open * direct_open * sky_open;
 	AO = occlusion;
@@ -128,10 +136,20 @@ void fragment() {
 		// woody parts of the photographed branch opaque against the sky.
 		float blade = smoothstep(0.03, 0.32, (leaf.g - 0.80 * leaf.r) / max(leaf.g, 0.004));
 		vec3 scatter_color = sqrt(max(leaf_color, vec3(0.0))) * vec3(0.88, 0.91, 0.72);
-		float sky_scatter = mix(0.19, 0.47, canopy_light.y) * mix(0.64, 1.0, skylight);
+		float sky_scatter = mix(0.095, 0.31, canopy_light.y) * mix(0.64, 1.0, skylight);
 		float sun_scatter = transmitted * mix(0.26, 1.0, canopy_light.x);
 		EMISSION += scatter_color * (sky_scatter + sun_scatter * 0.15) * blade;
 		BACKLIGHT = scatter_color * (0.22 + 0.40 * sun_scatter) * blade;
+	}
+	if (!botanical_detail && !distant_grove) {
+		// Root contact and leaf tilt give the small plants volume. The sky
+		// reaches the upper fronds through the gaps between the lower leaves.
+		float tip = 1.0 - clamp(UV.y, 0.0, 1.0);
+		float open = smoothstep(0.06, 0.94, tip * 0.55 + outward * 0.25 + skylight * 0.26);
+		ALBEDO *= mix(vec3(0.70, 0.78, 0.79), vec3(1.10, 1.05, 0.89), open);
+		AO *= mix(0.67, 1.0, open);
+		SPECULAR = 0.12;
+		ROUGHNESS = mix(0.92, 0.73, open);
 	}
 	if (distant_grove) {
 		EMISSION += vec3(0.019, 0.028, 0.033) * (0.48 + luma * 0.38 + outward * 0.42);

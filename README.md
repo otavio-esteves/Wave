@@ -1,10 +1,10 @@
 # Wave
 
-Jogo de direção na **Rua das Jabuticabeiras**, uma descida de cerca de 214 m, medida pelo centro da pista, do casario até a curva da baía. O Gol 1000 começa junto à faixa da escadaria. A pista tem dois sentidos e se alarga nas pontas para a manobra de retorno.
+O **Pátio do Gol** é a primeira etapa de desenvolvimento do Wave. O Gol 1000 quadrado de 1993 pode ser dirigido e observado em um pátio plano de asfalto de 48 × 64 m. A vista inicial mostra a traseira e a lateral esquerda para comparar a pintura, os vidros, as lanternas e as rodas com a [referência primária](docs/references/primary/Pasted%20image.png).
 
 ## Dirigir
 
-Abra `project.godot` na Godot **4.7.2** e pressione **F5**. Para entrar na cabine a partir da câmera inicial, pressione **V** duas vezes. Com o controle PlayStation, pressione **Quadrado** duas vezes.
+Abra `project.godot` na Godot **4.7.2** e pressione **F5**. No menu inicial, escolha **Pátio do Gol** ou **Rua das Jabuticabeiras**. Durante a condução, **Esc → Voltar ao menu** permite trocar de cenário. Para entrar na cabine a partir da câmera inicial, pressione **V** duas vezes. Com o controle PlayStation, pressione **Quadrado** duas vezes.
 
 | Ação | Teclado e mouse | Controle PlayStation |
 | --- | --- | --- |
@@ -31,9 +31,21 @@ godot --headless --path . --import
 godot --path .
 ```
 
+## Rua das Jabuticabeiras
+
+A rua tem uma descida de cerca de 214 m, medida pelo centro da pista, do casario até a curva da baía. O Gol 1000 parte do largo em frente à Padaria Ipê e passa pela faixa junto à escadaria. A pista tem dois sentidos e se alarga nas pontas para a manobra de retorno.
+
+Veja o trecho na câmera de perseguição. [Comparação nos mesmos enquadramentos](docs/rua-antes-e-depois.jpg) · [Curva em 1080p](docs/curva-da-baia-1080p.jpg) · [Vídeo da descida](docs/rua-das-jabuticabeiras.mp4)
+
 ## Construir e testar
 
-Para comparar o desempenho no Linux, rode o percurso automático com uma janela visível. O Gol parte junto à faixa, busca 41 km/h e mede o trecho entre as estações 34 e 160 do traçado. O exemplo abre a cabine no preset médio e grava o JSON e os CSVs na pasta temporária indicada no terminal. Repita com o mesmo preset, câmera e resolução. Os presets aceitos são `economy`, `legacy`, `medium` e `high`. Use `--view=0` para a câmera externa ou `--fullscreen` para tela cheia.
+O pátio fica em `scenes/garage/drive_gol.tscn`. Para testar o piso, a pintura, o enquadramento e a condução do Gol, execute o teste dedicado.
+
+```sh
+godot --headless --path . --fixed-fps 60 --script res://tests/gol_yard_smoke.gd
+```
+
+Para comparar o desempenho no Linux, rode o percurso automático com uma janela visível. O Gol parte do largo da padaria, busca 41 km/h e mede o trecho entre as estações 34 e 160 do traçado. O exemplo abre a cabine no preset médio e grava o JSON e os CSVs na pasta temporária indicada no terminal. Repita com o mesmo preset, câmera e resolução. Os presets aceitos são `economy`, `legacy`, `medium` e `high`. Use `--view=0` para a câmera externa ou `--fullscreen` para tela cheia.
 
 ```sh
 wave_bench_data=$(mktemp -d)

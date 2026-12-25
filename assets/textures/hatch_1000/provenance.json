@@ -1,5 +1,6 @@
 {
   "generator": "OpenAI ImageGen",
+  "reflexo-do-patio.jpg": "Captura da cena scenes/garage/gol_yard.tscn feita por scripts/tools/build_gol_yard_reflections.gd. Seis vistas de 768 px a partir de YardReflection formam um panorama de 2048 por 1024 px.",
   "assets": [
     {
       "files": [
@@ -48,15 +49,15 @@
       "prompt": "A production videogame material scan, a single precisely orthographic top-down photograph to UV-map onto the top of an original early-1990s Brazilian compact car's dark graphite vulcanized rubber floor mat. Square image. The rubber fills the entire square to all four edges, no floor or border outside the rubber. About 20 thin vertical molded flutes turn 90 degrees along the top edge and follow an inset rounded rectangular perimeter channel, with a wider rectangular heel rest in the lower middle, worn fine diamond knurling and 3 horizontal lands. Fine satin rubber grain, pressed channels with softly beveled edges and very subtle grey rub marks from years of use. Average neutral medium-dark graphite, visibly brighter satin peaks on matte valleys. Cross-polarized diffuse studio scan, perfectly evenly lit, very gentle cavity shading. No lettering, text, logos, emblems, pedals, feet, mud, holes, perspective or hard shadows. Entire image is the rubber surface."
     }
   ],
-  "preparation": "Os revestimentos dos atlas e as lentes foram recortados em amostras individuais. As abas de tecido dos bancos usam a mesma mescla dos painéis centrais, cortada com o fio em outra direção. As costas usam vinil. As portas usam vinil prensado. O punho do câmbio usa o quadrante do seletor de marchas. A serigrafia do rádio, do aquecedor e do quadro de instrumentos é desenhada pelo projeto. O carimbo gravura-vidro.png é desenhado por build_hatch_prints.py. O emblema da buzina usa um disco de poliuretano, aro e letras modeladas.",
+  "preparation": "Os revestimentos dos atlas e as lentes foram recortados em amostras individuais. As portas usam vinil prensado. O punho do câmbio usa o quadrante do seletor de marchas. A serigrafia do aquecedor e do quadro de instrumentos é desenhada pelo projeto. O carimbo gravura-vidro.png é desenhado por build_hatch_prints.py. O emblema da buzina usa um disco de poliuretano, aro e letras modeladas.",
   "tecido_dos_bancos": {
     "arquivos": [
-      "jacquard-serra.jpg",
-      "jacquard-serra-relevo.png",
+      "tecido-canelado.jpg",
+      "tecido-canelado-relevo.png",
       "courvin-grafite.jpg",
       "courvin-grafite-relevo.png"
     ],
-    "receita": "Amostras originais do atlas de 1993 recortadas a 512 px, com correção de albedo médio e transição do grão nas bordas. O contraste das fibras e a saturação dos fios coloridos foram reduzidos após comparação na câmera do motorista. O molde UV acompanha a fibra nos centros e vira nos rolos laterais. O courvin reveste a base e as costas."
+    "receita": "O gerador bake_ribbed_cloth em scripts/tools/build_hatch_relief.py desenha 32 cordões a cada 159 mm de tecido grafite e grava o relevo com rugosidade no canal alfa. A fibra corre da frente para trás nos assentos e de baixo para cima nos encostos. O courvin liso do atlas cobre as abas, as costas e os encostos de cabeça conforme a prancha da cabine em docs/references/primary."
   },
   "aro_moldado": {
     "arquivos": ["aro-moldado.jpg", "aro-moldado-relevo.png"],

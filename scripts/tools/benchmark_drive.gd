@@ -1,5 +1,6 @@
 extends SceneTree
 
+const STREET := "res://scenes/city/jabuticabeiras/drive_jabuticabeiras.tscn"
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
 const CameraRig = preload("res://scripts/chase_camera.gd")
 const Settings = preload("res://scripts/audio/wave_settings.gd")
@@ -49,7 +50,7 @@ func _run() -> void:
 		printerr("A medição requer uma janela com renderização 3D.")
 		quit(2)
 		return
-	if not _configure() or change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene")) != OK:
+	if not _configure() or change_scene_to_file(STREET) != OK:
 		quit(2)
 		return
 	await scene_changed

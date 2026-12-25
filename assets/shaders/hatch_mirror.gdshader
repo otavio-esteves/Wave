@@ -35,6 +35,8 @@ void fragment() {
 		vec3 view = texture(rearview, vec2(1.0 - UV.x, UV.y)).rgb;
 		// Lift the shaded cabin and road together while retaining the sky highlights.
 		reflection = view / (0.70 + 0.30 * view);
+	} else if (capture_half_size.x > 0.0) {
+		reflection = yard_reflection(normalize(reflected_direction), glass_position, 0.7);
 	} else {
 		reflection = street_reflected_light(normalize(reflected_direction), glass_position, 0.5);
 	}

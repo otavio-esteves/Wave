@@ -110,15 +110,39 @@ func _house(station: float, offset: float, width: float, floors: int, index: int
 		_quad(_walls, b, a, a + up, b + up, wall)
 		_quad(_joinery, crest_b - Vector3.UP * 0.15, crest_a - Vector3.UP * 0.15, crest_a, crest_b, Color("72503b"))
 		_openings(b, a, floors, index + side, height, near_road)
-	var ridge_a := eaves[0].lerp(eaves[3], 0.5).lerp(eaves[1].lerp(eaves[2], 0.5), 0.19)
-	var ridge_b := eaves[1].lerp(eaves[2], 0.5).lerp(eaves[0].lerp(eaves[3], 0.5), 0.19)
+	var gabled := index % 5 == 2 or (near_road and index % 4 == 0)
+	var flat := floors >= 2 and index % 6 == 1
+	var shorten := 0.0 if gabled else 0.19
+	var ridge_a := eaves[0].lerp(eaves[3], 0.5).lerp(eaves[1].lerp(eaves[2], 0.5), shorten)
+	var ridge_b := eaves[1].lerp(eaves[2], 0.5).lerp(eaves[0].lerp(eaves[3], 0.5), shorten)
 	var roof_rise := 1.18 + 0.34 * sin(index * 1.14) + (0.39 if near_road else 0.0)
-	ridge_a.y += roof_rise
-	ridge_b.y += roof_rise
-	_quad(_roofs, eaves[1], eaves[0], ridge_a, ridge_b, roof)
-	_quad(_roofs, eaves[3], eaves[2], ridge_b, ridge_a, roof)
-	_face(_roofs, eaves[0], eaves[3], ridge_a, roof)
-	_face(_roofs, eaves[2], eaves[1], ridge_b, roof)
+	if flat:
+		_quad(_walls, eaves[3], eaves[2], eaves[1], eaves[0], Color("ac9e86"))
+		for side in 4:
+			var back := eaves[side]
+			var front := eaves[(side + 1) % 4]
+			_quad(_walls, back, front, front + Vector3.UP * 0.34, back + Vector3.UP * 0.34, wall)
+		if near_road or index % 3 == 1:
+			var tank := eaves[1].lerp(eaves[3], 0.37) + Vector3.UP * 0.12
+			var dark_blue := Color("526b76")
+			for slice in 10:
+				var first := Vector2.from_angle(slice * TAU / 10.0)
+				var last := Vector2.from_angle((slice + 1) * TAU / 10.0)
+				var a := Vector3(first.x, 0, first.y)
+				var b := Vector3(last.x, 0, last.y)
+				_quad(_joinery, tank + b * 0.49, tank + a * 0.49,
+					tank + a * 0.65 + Vector3.UP * 0.80, tank + b * 0.65 + Vector3.UP * 0.80, dark_blue)
+				_face(_joinery, tank + b * 0.68 + Vector3.UP * 0.81, tank + a * 0.68 + Vector3.UP * 0.81,
+					tank + Vector3.UP * 0.94, dark_blue.lightened(0.1))
+	else:
+		ridge_a.y += roof_rise
+		ridge_b.y += roof_rise
+		_quad(_roofs, eaves[1], eaves[0], ridge_a, ridge_b, roof)
+		_quad(_roofs, eaves[3], eaves[2], ridge_b, ridge_a, roof)
+		var gable_sheet := _walls if gabled else _roofs
+		var gable_tint := wall if gabled else roof
+		_face(gable_sheet, eaves[0], eaves[3], ridge_a, gable_tint)
+		_face(gable_sheet, eaves[2], eaves[1], ridge_b, gable_tint)
 	var clearance := AABB(plan[0] - Vector3.UP * 0.6, Vector3.ZERO)
 	for corner in eaves:
 		clearance = clearance.expand(corner + Vector3.UP * roof_rise)
@@ -138,10 +162,39 @@ func _openings(a: Vector3, b: Vector3, floors: int, index: int, height: float, n
 			var vertical := Vector3.UP * (0.41 + 0.025 * (index % 3))
 			_quad(_joinery, center - half - vertical, center + half - vertical,
 				center + half + vertical, center - half + vertical, frame)
-			if near_road:
-				var sill := center - vertical + out * 0.5
-				_quad(_joinery, sill - half * 1.19 - Vector3.UP * 0.095, sill + half * 1.19 - Vector3.UP * 0.095,
-					sill + half * 1.19, sill - half * 1.19, Color("baab8c"))
+			if not near_road:
+				continue
+			var sill := center - vertical + out
+			var trim := Color("c7bd9f")
+			var depth := out * 4.1
+			_quad(_joinery, sill - half * 1.19, sill + half * 1.19,
+				sill + half * 1.19 + depth, sill - half * 1.19 + depth, trim)
+			_quad(_joinery, sill - half * 1.19 + depth - Vector3.UP * 0.080, sill + half * 1.19 + depth - Vector3.UP * 0.080,
+				sill + half * 1.19 + depth, sill - half * 1.19 + depth, trim.darkened(0.08))
+			if level > 0 or (bay + index) % 3 == 1:
+				for side: float in [-1.0, 1.0]:
+					var post := center + side * half + out
+					var shutter := half * side * 0.64 + out * (1.2 + (bay % 2) * 1.6)
+					_quad(_joinery, post - vertical, post + shutter - vertical,
+						post + shutter + vertical, post + vertical, frame.lightened(0.084))
+			_quad(_joinery, center - along * 0.027 - vertical + out, center + along * 0.027 - vertical + out,
+				center + along * 0.027 + vertical + out, center - along * 0.027 + vertical + out, trim)
+	if near_road and floors > 1 and index % 3 == 0:
+		var level := a.lerp(b, 0.50) + Vector3.UP * share
+		var span := along * (a.distance_to(b) * 0.35)
+		var front := out * 18.0
+		var floor_a := level - span + front
+		var floor_b := level + span + front
+		_quad(_walls, floor_b, floor_a, level - span, level + span, Color("b6a58c"))
+		_quad(_walls, floor_a - Vector3.UP * 0.14, floor_b - Vector3.UP * 0.14, floor_b, floor_a, Color("ad9c81"))
+		for rail: float in [0.16, 0.78]:
+			var high := Vector3.UP * rail
+			_quad(_joinery, floor_a + high, floor_b + high, floor_b + high + Vector3.UP * 0.047,
+				floor_a + high + Vector3.UP * 0.047, frame)
+		for bar in 10:
+			var post := floor_a.lerp(floor_b, float(bar) / 9.0)
+			_quad(_joinery, post - along * 0.021, post + along * 0.021, post + along * 0.021 + Vector3.UP * 0.79,
+				post - along * 0.021 + Vector3.UP * 0.79, frame)
 
 
 func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:

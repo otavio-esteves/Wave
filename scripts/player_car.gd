@@ -16,6 +16,9 @@ const HANDWHEEL_RATIO := 270.0 / 32.0
 const ROAD_GRAVITY := 9.81
 @export var simulation_handling := false
 @export var road_car_tuning := false
+@export var use_environment_finish := false
+@export var finish_panorama: Texture2D
+@export var finish_probe: ReflectionProbe
 var gearbox := Gearbox.new()
 var axle_grip := Vector2(1.05, 1.05)
 var wheel_loads := RoadChassis.STATIC_LOADS
@@ -124,6 +127,8 @@ var _lamp_state := -1
 
 func _ready() -> void:
 	_setup_lamps()
+	if use_environment_finish:
+		_setup_environment_finish()
 	_base_body_height = _body.position.y
 	if road_car_tuning and not simulation_handling:
 		_road = RoadChassis.new()
@@ -814,6 +819,31 @@ func reset_car() -> void:
 	front_right.rotation.y = 0.0
 	_update_lamps()
 	car_reset.emit()
+
+
+func _setup_environment_finish() -> void:
+	for surface in _body.mesh.get_surface_count():
+		var material := _body.get_active_material(surface) as ShaderMaterial
+		if material == null or material.resource_name not in ["Hatch1000_paint", "Hatch1000_glass"]:
+			continue
+		var finish := material.duplicate() as ShaderMaterial
+		finish.set_shader_parameter("use_environment_finish", true)
+		bind_environment_capture(finish)
+		if material.resource_name == "Hatch1000_paint":
+			finish.set_shader_parameter("enamel_color", Color("b3322d"))
+		else:
+			finish.set_shader_parameter("tempered_mark", preload("res://assets/textures/hatch_1000/gravura-vidro.png"))
+			finish.set_shader_parameter("cabin_panorama", preload("res://assets/textures/hatch_1000/reflexo-interior.png"))
+		_body.set_surface_override_material(surface, finish)
+
+
+func bind_environment_capture(material: ShaderMaterial) -> void:
+	if finish_panorama == null or finish_probe == null:
+		return
+	material.set_shader_parameter("sky_panorama", finish_panorama)
+	material.set_shader_parameter("capture_origin", finish_probe.to_global(finish_probe.origin_offset))
+	material.set_shader_parameter("capture_center", finish_probe.global_position)
+	material.set_shader_parameter("capture_half_size", finish_probe.size * 0.5)
 
 
 func _setup_lamps() -> void:

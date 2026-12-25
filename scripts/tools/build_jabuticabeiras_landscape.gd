@@ -79,6 +79,7 @@ func _init(masonry: Masonry, tree_clearance: TreeClearance) -> void:
 
 
 func build(parent: Node3D) -> void:
+	dress_terrain(parent)
 	_random.seed = 617493
 	_terrain.resource_name = "CapimEMataDaEncosta"
 	_terrain.shader = Slope
@@ -98,8 +99,20 @@ func build(parent: Node3D) -> void:
 	]:
 		_patch(parent, rect, 2.2)
 	_water(parent)
+	_rocky_shore(parent)
 	_hillside_houses()
 	Village.new().build(parent, self)
+
+
+# Use the material shared by the collision-matched surface and raised beds so
+# the contact/sun bakes update both through the regular pavement pipeline.
+static func dress_terrain(parent: Node3D) -> void:
+	var strip := parent.find_child("Pavement_3_*", false, false) as MeshInstance3D
+	if strip:
+		var finish := strip.mesh.surface_get_material(0) as ShaderMaterial
+		finish.set_shader_parameter("albedo_map", preload("res://assets/textures/jabuticabeiras/solo-dos-quintais.jpg"))
+		finish.set_shader_parameter("normal_texture", preload("res://assets/textures/jabuticabeiras/solo-dos-quintais-normal.jpg"))
+		finish.set_shader_parameter("has_garden_floor", true)
 
 
 func plant_groves(parent: Node3D) -> void:
@@ -208,7 +221,7 @@ func _water(parent: Node3D) -> void:
 	surface.size = Vector2(840.0, 570.0)
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("res://assets/shaders/jabuticabeiras/bay_water.gdshader")
-	finish.set_shader_parameter("shore", preload("res://assets/textures/jabuticabeiras/baia-do-mirante.png"))
+	finish.set_shader_parameter("shore", preload("res://assets/textures/jabuticabeiras/encosta-do-mirante.jpg"))
 	var water := MeshInstance3D.new()
 	water.name = "Baia"
 	water.mesh = surface
@@ -216,6 +229,95 @@ func _water(parent: Node3D) -> void:
 	water.position = Vector3(-187.0, _sea_level(), -350.0)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(water)
+
+
+# Rounded granite shelves break through the soil above the water. The same
+# set of cracks continues into the shallows. Group the two finishes once
+# for the whole bank; all positions are sampled from the baked landform.
+func _rocky_shore(parent: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 529141
+	var rocks := SurfaceTool.new()
+	rocks.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var granite := StandardMaterial3D.new()
+	granite.vertex_color_use_as_albedo = true
+	granite.vertex_color_is_srgb = true
+	granite.roughness = 0.88
+	rocks.set_material(granite)
+	var thicket := SurfaceTool.new()
+	thicket.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leaves := ShaderMaterial.new()
+	leaves.shader = FOLIAGE
+	leaves.set_shader_parameter("leaf_spray", preload("res://assets/textures/jabuticabeiras/xanadu.png"))
+	leaves.set_shader_parameter("sun_direction", Layout.SUN_DIRECTION.normalized())
+	thicket.set_material(leaves)
+	for ledge: Vector3 in [Vector3(110, -17, 1.4), Vector3(120, -13, 1.6),
+			Vector3(133, -24, 2.45), Vector3(145, -12.5, 1.2), Vector3(156, -21, 1.8),
+			Vector3(170, -25, 1.5), Vector3(189, -30, 2.3), Vector3(201, -26, 1.8)]:
+		for block in 6:
+			var station := ledge.x + rng.randf_range(-4.8, 4.8)
+			var offset := ledge.y + rng.randf_range(-2.3, 2.3)
+			var width := ledge.z * rng.randf_range(0.43, 1.65)
+			var size := Vector3(width * 1.66, width * 0.80, width)
+			_granite(rocks, _ground(station, offset), size, rng)
+	for cluster in 37:
+		var station := 103.0 + cluster * 2.28 + rng.randf_range(-0.85, 0.85)
+		var verge := -Layout.half_width(station) - Layout.SIDEWALK_WIDTH
+		var offset := verge - rng.randf_range(1.42, 4.1)
+		for plant in rng.randi_range(3, 8):
+			var site := _ground(station + rng.randf_range(-1.8, 1.8), offset + rng.randf_range(-0.74, 0.74))
+			var width := rng.randf_range(0.47, 1.18)
+			var height := width * rng.randf_range(0.48, 0.74)
+			var bearing := rng.randf_range(0.0, PI)
+			for spray in 3:
+				var along := Vector3(cos(bearing), 0.0, sin(bearing))
+				var lean := along.cross(Vector3.UP) * height * 0.30
+				var right := along * width * 0.66
+				var tip := site + Vector3.UP * height + lean
+				var base := site - Vector3.UP * 0.12
+				var corners := [base - right, base + right, tip + right, tip - right]
+				var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+				for vertex: int in [0, 1, 2, 0, 2, 3]:
+					thicket.set_uv(uv[vertex])
+					thicket.set_normal((along.cross(Vector3.UP) + Vector3.UP * 1.3).normalized())
+					thicket.set_color(Color("898c65") if vertex < 2 else Color("c6c997"))
+					thicket.add_vertex(corners[vertex])
+				bearing += 2.02
+	var coast := ArrayMesh.new()
+	rocks.generate_normals()
+	for surface in [rocks, thicket]:
+		surface.index()
+		surface.commit(coast)
+	var bank := MeshInstance3D.new()
+	bank.name = "Encosta_Costao"
+	bank.mesh = coast
+	bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(bank)
+
+
+func _granite(surface: SurfaceTool, site: Vector3, size: Vector3, rng: RandomNumberGenerator) -> void:
+	var rings := PackedVector3Array()
+	var angle := rng.randf_range(0.0, TAU)
+	var grain := Color("988771").lerp(Color("7e8278"), rng.randf())
+	const SIDES := 9
+	for band: Vector2 in [Vector2(0.72, -0.78), Vector2(1.0, -0.06), Vector2(0.78, 0.54),
+			Vector2(0.42, 0.85), Vector2(0.0, 1.0)]:
+		for side in SIDES:
+			var phi := TAU * side / SIDES
+			var radius := band.x * (1.0 + 0.11 * sin(3.0 * phi + angle) + 0.065 * cos(5.0 * phi - 1.8))
+			var point := Vector3(radius * cos(phi), band.y + radius * 0.16 * sin(phi + angle), radius * sin(phi)) * size
+			rings.append(site + point.rotated(Vector3.UP, angle))
+	for band in 4:
+		for side in SIDES:
+			var a := band * SIDES + side
+			var b := band * SIDES + (side + 1) % SIDES
+			var indices := [a, b, b + SIDES, a, b + SIDES, a + SIDES] if band < 3 else [a, b, b + SIDES]
+			for i: int in indices:
+				var vertex := rings[i]
+				var wet := 1.0 - smoothstep(_sea_level() + 0.12, _sea_level() + 0.83, vertex.y)
+				var color := grain.lerp(Color("4a5851"), wet * 0.78)
+				surface.set_color(color.darkened(0.10 * (1.0 - float(i / SIDES) * 0.25)))
+				surface.add_vertex(vertex)
 
 
 func _biome(station: float, offset: float, normal: Vector3) -> Color:

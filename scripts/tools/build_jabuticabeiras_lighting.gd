@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Layout = preload("res://scripts/city/jabuticabeiras_layout.gd")
+const FacadeSun = preload("res://scripts/tools/build_jabuticabeiras_sun_depth.gd")
 const GroundShadow = preload("res://scripts/tools/build_jabuticabeiras_ground_shadow.gd")
 const SurfaceBake = preload("res://scripts/tools/build_jabuticabeiras_shadows.gd")
 const BOUNDS := Rect2(-20, -201, 116, 215)
@@ -183,6 +184,8 @@ func _border(pixels: PackedByteArray, width: int, offset: Vector2i) -> void:
 func _apply(map: Node3D, volume: ImageTexture, bent: ImageTexture, ground_sun: PackedByteArray) -> void:
 	var materials: Array[ShaderMaterial] = []
 	var packed_ground: ImageTexture
+	var facade_sun := FacadeSun.new()
+	var sun_depth: ImageTexture
 	for child in map.get_children():
 		if not child is GeometryInstance3D:
 			continue
@@ -200,6 +203,11 @@ func _apply(map: Node3D, volume: ImageTexture, bent: ImageTexture, ground_sun: P
 		material.set_shader_parameter("street_light_bounds", Vector4(BOUNDS.position.x, BOUNDS.position.y, BOUNDS.size.x, BOUNDS.size.y))
 		material.set_shader_parameter("street_light_grid", Vector2(GRID))
 		material.set_shader_parameter("has_street_light", true)
+		if path == "masonry.gdshader":
+			if sun_depth == null:
+				sun_depth = facade_sun.bake(map)
+				print("Profundidade solar das fachadas: %dx%d" % [sun_depth.get_width(), sun_depth.get_height()])
+			facade_sun.apply(material, sun_depth)
 		if path == "pavement.gdshader":
 			if packed_ground == null:
 				packed_ground = _pack_ground_sun(material.get_shader_parameter("surface_bake"), ground_sun)

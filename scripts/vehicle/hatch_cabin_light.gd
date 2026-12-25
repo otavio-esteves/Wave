@@ -8,7 +8,7 @@ static var _variants: Dictionary[String, Shader] = {}
 
 # Keep the mesh's authored albedo, tangent relief, roughness and baked contact
 # shadow while allowing the sun and moon to enter through the modelled glass.
-static func install(part: MeshInstance3D, street_radiance: Texture2D, detailed: bool) -> void:
+static func install(part: MeshInstance3D, street_radiance: Texture2D, detailed: bool, car: PlayerCar) -> void:
 	for i in part.mesh.get_surface_count():
 		var src := part.get_active_material(i) as StandardMaterial3D
 		if src == null:
@@ -28,6 +28,8 @@ static func install(part: MeshInstance3D, street_radiance: Texture2D, detailed: 
 		if street_radiance != null:
 			finish.set_shader_parameter("street_radiance", street_radiance)
 			finish.set_shader_parameter("irradiance_map", preload("res://assets/textures/hatch_1000/luz-da-cabine.png"))
+		else:
+			car.bind_environment_capture(finish)
 		finish.set_shader_parameter("finish", src.albedo_texture)
 		finish.set_shader_parameter("dye", src.albedo_color)
 		finish.set_shader_parameter("polish", src.metallic_specular)

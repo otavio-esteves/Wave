@@ -99,6 +99,11 @@ custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "Gráficos"
 
+[node name="MainMenu" type="Button" parent="Overlay/PauseMenu/Center/Buttons"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "Voltar ao menu"
+
 [node name="Exit" type="Button" parent="Overlay/PauseMenu/Center/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2

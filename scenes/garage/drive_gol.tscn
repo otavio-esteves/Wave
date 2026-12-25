@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/garage/gol_yard.gd" id="1_world"]
+[ext_resource type="PackedScene" path="res://scenes/cars/player_car.tscn" id="2_car"]
+[ext_resource type="PackedScene" path="res://scenes/cars/chase_camera.tscn" id="3_camera"]
+[ext_resource type="PackedScene" path="res://scenes/ui/jabuticabeiras_hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/vehicle/impact_audio.gd" id="8_impact"]
+[ext_resource type="Script" path="res://scripts/vehicle/tire_effects.gd" id="9_tires"]
+[ext_resource type="PackedScene" path="res://scenes/garage/gol_yard.tscn" id="10_yard"]
+[ext_resource type="Texture2D" path="res://assets/textures/hatch_1000/reflexo-do-patio.jpg" id="11_capture"]
+
+[node name="DriveGol" instance=ExtResource("10_yard")]
+script = ExtResource("1_world")
+world_title = "PÁTIO DO GOL"
+
+[node name="OpenSkyFill" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.55, -1.18, 0)
+light_color = Color(0.96, 0.97, 1.0, 1)
+light_energy = 0.42
+light_specular = 0.13
+light_cull_mask = 524288
+sky_mode = 1
+
+[node name="PlayerCar" parent="." node_paths=PackedStringArray("finish_probe") instance=ExtResource("2_car")]
+position = Vector3(18.2, 0.36, 8)
+road_car_tuning = true
+progressive_steering = true
+use_environment_finish = true
+finish_panorama = ExtResource("11_capture")
+finish_probe = NodePath("../YardReflection")
+headlights_on = false
+
+[node name="ChaseCamera" parent="." instance=ExtResource("3_camera")]
+extended_views = true
+departure_angle_degrees = -34.0
+departure_screen_height = 0.51
+departure_pan = 0.055
+distance = 6.12
+height = 2.41
+target_height = 0.80
+base_fov = 63.0
+speed_fov = 7.0
+chase_screen_height = 0.65
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="Impacts" type="Node3D" parent="."]
+script = ExtResource("8_impact")
+
+[node name="TireEffects" type="Node3D" parent="."]
+process_physics_priority = 3
+script = ExtResource("9_tires")

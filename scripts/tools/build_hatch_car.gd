@@ -37,9 +37,16 @@ const WIPER_PINS := Vector2(-0.583, 0.039)
 const WIPER_BLADE_START := Vector3(0.176, 0.054, 0.007)
 const WIPER_BLADE_END := Vector3(0.602, 0.096, 0.007)
 const HATCH_GLASS_BOTTOM := Vector3(0.742, 0.470, 1.772)
-const HATCH_GLASS_TOP := Vector3(0.597, 0.907, 0.852)
+const HATCH_GLASS_TOP := Vector3(0.618, 0.923, 1.046)
+const POST_SILL := 0.502
+const POST_ROOF := 0.465
 const SILL_Y := -0.226
 const AXLES := [FRONT_AXLE, REAR_AXLE]
+const ARCH_FOOT_RUN := 0.005
+const ARCH_OUTER := 1.21
+const ARCH_RINGS := [1.0, 1.025, 1.05, 1.08, 1.115, 1.15, 1.185, ARCH_OUTER]
+const ROOF_COLUMNS := [-1.0, -0.995, -0.983, -0.955, -0.90, -0.75, -0.50, -0.25, 0.0,
+	0.25, 0.50, 0.75, 0.90, 0.955, 0.983, 0.995, 1.0]
 const WHEEL_SEGMENTS := 60
 const LENS_MATERIALS := ["turn_lamp", "tail_lamp", "reverse_lamp"]
 var surfaces: Dictionary = {}
@@ -78,10 +85,10 @@ func _initialize() -> void:
 	materials["bumper"].normal_texture = materials["dark"].normal_texture
 	materials["bumper"].normal_enabled = true
 	materials["bumper"].normal_scale = 0.16
-	_cabin_finish("dashpad", "painel-grafite", Color("f4f3f0"), 0.31)
+	_cabin_finish("dashpad", "painel-grafite", Color("828384"), 0.23)
 	_cabin_finish("grip", "poliuretano-moldado", Color("e2e1de"), 0.25)
 	materials["grip"].metallic_specular = 0.24
-	_cabin_finish("jacquard", "jacquard-serra", Color("e9e8e4"), 0.48)
+	_cabin_finish("jacquard", "tecido-canelado", Color.WHITE, 0.46)
 	materials["jacquard"].metallic_specular = 0.18
 	_cabin_finish("headlining", "forro-perfurado", Color("9a9994"), 0.34)
 	_material("visor_trim", 0.89, 0.0)
@@ -90,7 +97,7 @@ func _initialize() -> void:
 	materials["visor_trim"].normal_enabled = true
 	materials["visor_trim"].normal_texture = load(TRIM_PATH + "vinil-painel-relevo.png")
 	materials["visor_trim"].normal_scale = 0.15
-	_cabin_finish("door_card", "painel-grafite", Color("f0efed"), 0.34)
+	_cabin_finish("door_card", "painel-grafite", Color("b2b2b2"), 0.28)
 	_cabin_finish("horn_badge", "aro-moldado", Color("ededea"), 0.0)
 	_material("horn_lettering", 0.49, 0.16)
 	materials["horn_lettering"].metallic_specular = 0.20
@@ -105,7 +112,7 @@ func _initialize() -> void:
 	ink.alpha_scissor_threshold = 0.24
 	ink.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cabin_finish("vinyl", "courvin-grafite", Color("e5e5e1"), 0.38)
-	_cabin_finish("velour", "jacquard-serra", Color("e0deda"), 0.42)
+	_cabin_finish("velour", "courvin-grafite", Color("f5f5f5"), 0.14)
 	materials["velour"].metallic_specular = 0.16
 	materials["velour"].roughness = 1.0
 	_cabin_finish("carpet", "carpete-agulhado", Color("d8d7d2"), 0.55)
@@ -113,11 +120,12 @@ func _initialize() -> void:
 	materials["cabin_abs"] = materials["dark"].duplicate()
 	materials["cabin_abs"].resource_name = "Hatch1000_cabin_abs"
 	materials["cabin_abs"].metallic_specular = 0.33
-	_material("plate", 0.44, 0.15)
+	_material("plate", 0.69, 0.04)
+	materials["plate"].albedo_color = Color("e0dfd5")
 	materials["plate"].albedo_texture = load(TRIM_PATH + "placa.png")
 	_material("sidewall", 0.85, 0.0)
 	materials["sidewall"].albedo_texture = load(TRIM_PATH + "pneu.png")
-	materials["sidewall"].albedo_color = Color("a3a6a3")
+	materials["sidewall"].albedo_color = Color("868984")
 	_material("turn_lamp", 0.24, 0.0)
 	_prepare_optics()
 	_prepare_street_materials()
@@ -225,7 +233,7 @@ func _bake_surface(label: String, contrast: float, strength: float) -> void:
 func _prepare_street_materials() -> void:
 	_material("rub_strip", 0.54, 0.0)
 	var bumper: StandardMaterial3D = materials["bumper"]
-	bumper.albedo_color = Color("999791")
+	bumper.albedo_color = Color("a9aeb0")
 	bumper.roughness = 0.60
 	bumper.metallic_specular = 0.30
 	var strip: StandardMaterial3D = materials["rub_strip"]
@@ -237,12 +245,10 @@ func _prepare_street_materials() -> void:
 	strip.normal_scale = 0.22
 	strip.uv1_triplanar = true
 	strip.uv1_scale = Vector3.ONE * 19.0
-	var wheel_steel: StandardMaterial3D = materials["steel"]
-	# Satin silver paint softens the broad faces of the stamped wheels. The
-	# rolled lips and edges of the actual vents still catch narrow highlights.
-	wheel_steel.albedo_color = Color("d7d6d0")
-	wheel_steel.metallic = 0.31
-	wheel_steel.roughness = 0.43
+	var steel: StandardMaterial3D = materials["steel"]
+	steel.albedo_color = Color("d7d6d0")
+	steel.metallic = 0.31
+	steel.roughness = 0.43
 
 
 func _prepare_optics() -> void:
@@ -292,7 +298,7 @@ func _diffused_signal(source: Texture2D, amber: bool) -> ImageTexture:
 	blurred.resize(12, 8, Image.INTERPOLATE_LANCZOS)
 	blurred.resize(256, 128, Image.INTERPOLATE_CUBIC)
 	var lens := Image.create_empty(256, 128, false, Image.FORMAT_RGB8)
-	var dye := Color("dc8023") if amber else Color("b31c1b")
+	var dye := Color("ff9c1b") if amber else Color("db1b14")
 	for y in lens.get_height():
 		var v := (y + 0.5) / lens.get_height()
 		for x in lens.get_width():
@@ -300,8 +306,8 @@ func _diffused_signal(source: Texture2D, amber: bool) -> ImageTexture:
 			var original := sheet.get_pixel(x, y)
 			var chamber := blurred.get_pixel(x, y)
 			var light := 0.40 * chamber.r + 0.48 * chamber.g + 0.12 * chamber.b
-			var falloff := 0.76 + 0.20 * exp(-pow((u - 0.35) / 0.31, 2) - pow((v - 0.51) / 0.46, 2))
-			var prism := 0.045 * cos(TAU * x / 6.4) + 0.037 * cos(TAU * y / 5.12)
+			var falloff := 0.87 + 0.19 * exp(-pow((u - 0.35) / 0.31, 2) - pow((v - 0.51) / 0.46, 2))
+			var prism := 0.074 * cos(TAU * x / 9.6) + 0.054 * cos(TAU * y / 7.68)
 			var scatter := 0.74 + 0.24 * light + 0.14 * original.r + prism
 			lens.set_pixel(x, y, (dye * falloff * scatter).lerp(original, 0.30))
 	lens.generate_mipmaps()
@@ -409,13 +415,15 @@ func _shoulder_height(z: float) -> float:
 
 func _build_body() -> void:
 	var stations: Array[float] = [FRONT_WING_END, FRONT_GLASS_BOTTOM.z, HATCH_GLASS_BOTTOM.z, REAR_WING_END]
-	for index in range(1, 28):
-		stations.append(lerpf(FRONT_WING_END, REAR_WING_END, index / 28.0))
+	for index in range(1, 52):
+		stations.append(lerpf(FRONT_WING_END, REAR_WING_END, index / 52.0))
 	for axle: float in AXLES:
-		for segment in 25:
-			stations.append(axle + _arch_width(axle) * cos(PI * segment / 24.0))
-		stations.append(axle - _arch_width(axle) - 0.002)
-		stations.append(axle + _arch_width(axle) + 0.002)
+		var outer_width := _arch_width(axle) * ARCH_OUTER
+		for segment in 41:
+			stations.append(axle + outer_width * cos(PI * segment / 40.0))
+		for side: float in [-1, 1]:
+			for toe: float in [0.25, 0.5, 0.75, 1.0]:
+				stations.append(axle + side * (outer_width + toe * ARCH_FOOT_RUN))
 	stations.sort()
 	for index in range(stations.size() - 1):
 		var z0 := stations[index]
@@ -433,7 +441,7 @@ func _build_body() -> void:
 			_build_side_section(side, z0, z1)
 	for side: float in [-1, 1]:
 		for axle: float in AXLES:
-			_build_wheel_well(axle, side)
+			_build_wheel_well(axle, side, stations)
 		var front_foot := Vector2(-0.794, -0.197)
 		var rear_foot := Vector2(0.512, -0.197)
 		_door_cut(side, Vector2(-0.691, 0.417), Vector2(-0.634, 0.262), Vector2(-0.624, -0.039), front_foot)
@@ -461,79 +469,105 @@ func _build_side_section(side: float, z0: float, z1: float) -> void:
 		_smooth_quad(points, normals, "paint", PAINT)
 
 
-func _side_rows(z: float) -> PackedFloat32Array:
+func _rocker_height(z: float) -> float:
 	var front_corner := smoothstep(1.596, absf(FRONT_WING_END), -z)
 	var rear_corner := smoothstep(1.534, REAR_WING_END, z)
-	var bottom := maxf(_arch_bottom(z), SILL_Y + 0.272 * front_corner + 0.247 * rear_corner)
+	return SILL_Y + 0.272 * front_corner + 0.247 * rear_corner
+
+
+func _side_rows(z: float) -> PackedFloat32Array:
+	var bottom := maxf(_arch_bottom(z, ARCH_OUTER), _rocker_height(z))
 	var top := _body_height(z)
 	var shoulder := _shoulder_height(z)
-	return PackedFloat32Array([bottom, maxf(bottom, SILL_Y + 0.029), maxf(bottom, -0.135), maxf(bottom, -0.102), maxf(bottom, 0.044),
-		maxf(bottom, shoulder - 0.026), maxf(bottom, shoulder - 0.014), maxf(bottom, shoulder - 0.004),
-		maxf(bottom, shoulder + 0.007), maxf(bottom, shoulder + 0.026), top - 0.020, top])
+	# The separate rolled arch meets the lower edge of this sheet.
+	var rows := PackedFloat32Array([bottom])
+	for y: float in [SILL_Y + 0.010, -0.202, -0.174, -0.147, -0.131, -0.117, -0.101,
+			-0.075, -0.037, 0.0, 0.037, 0.074, 0.111, 0.145, 0.172, 0.192]:
+		rows.append(maxf(bottom, y))
+	for offset: float in [-0.026, -0.017, -0.010, -0.004, 0.004, 0.012, 0.024]:
+		rows.append(maxf(bottom, shoulder + offset))
+	for fraction: float in [0.25, 0.50, 0.75, 0.90, 1.0]:
+		rows.append(maxf(bottom, lerpf(shoulder + 0.024, top, fraction)))
+	return rows
 
 
-func _build_wheel_well(axle: float, side: float) -> void:
-	# Trim the metal arch at its intersections with the sill. Only the inset
-	# wheelhouse liner spans the bottom of the opening behind the tire.
-	var lower_angle := asin((SILL_Y - WHEEL_Y) / _arch_top(axle))
-	var end_angle := PI - lower_angle
-	var inner_center := Vector3(side * 0.55, WHEEL_Y, axle)
-	for segment in 32:
-		var a := lerpf(lower_angle, end_angle, segment / 32.0)
-		var b := lerpf(lower_angle, end_angle, (segment + 1) / 32.0)
-		var lip_a := _arch_point(axle, side, a)
-		var lip_b := _arch_point(axle, side, b)
-		var inner_a := _arch_point(axle, side, a, 0.0, 0.20)
-		var inner_b := _arch_point(axle, side, b, 0.0, 0.20)
-		_triangle(inner_a, inner_center, inner_b, "dark", Color("232221"), Vector3.RIGHT * side)
-		var radial := Vector3(0.0, sin((a + b) * 0.5), cos((a + b) * 0.5))
-		_quad(lip_a, inner_a, inner_b, lip_b, "dark", Color("302e2b"), -radial)
-		var edge_a := _arch_point(axle, side, a, 0.016) + Vector3.RIGHT * side * 0.002
-		var edge_b := _arch_point(axle, side, b, 0.016) + Vector3.RIGHT * side * 0.002
-		var inner_normal := (Vector3.RIGHT * side - radial * 0.38).normalized()
-		_smooth_quad([lip_a, lip_b, edge_b, edge_a], [inner_normal, inner_normal,
-			_side_normal(edge_b, side), _side_normal(edge_a, side)], "paint", PAINT)
-	_triangle(_arch_point(axle, side, lower_angle, 0.0, 0.20), _arch_point(axle, side, end_angle, 0.0, 0.20),
-		inner_center, "dark", Color("232221"), Vector3.RIGHT * side)
+func _build_wheel_well(axle: float, side: float, stations: Array[float]) -> void:
+	# Concentric strips follow the pressed flare so its highlight flows around
+	# the tire. Both the outer sheet and the inner return share the edge.
+	var face := Vector3.RIGHT * side
+	var center := Vector3(side * 0.55, WHEEL_Y, axle)
+	var width := _arch_width(axle)
+	var outer_width := width * ARCH_OUTER
+	var previous: Array[Vector3] = []
+	var previous_fold := Vector3.ZERO
+	var previous_back := Vector3.ZERO
+	var previous_radial := Vector3.ZERO
+	for z in stations:
+		if absf(z - axle) > outer_width + ARCH_FOOT_RUN + 0.00001:
+			continue
+		var u := clampf((z - axle) / outer_width, -1.0, 1.0)
+		var rise := sqrt(1.0 - u * u)
+		var toe := clampf((absf(z - axle) - outer_width) / ARCH_FOOT_RUN, 0.0, 1.0)
+		var ring: Array[Vector3] = []
+		for radius: float in ARCH_RINGS:
+			var run := axle + u * (width * radius + toe * ARCH_FOOT_RUN)
+			var height := WHEEL_Y + rise * _arch_top(axle) * radius + toe * (SILL_Y - WHEEL_Y)
+			ring.append(_side_point(run, maxf(height, _rocker_height(run)), side))
+		ring[-1] = _side_point(z, maxf(_arch_bottom(z, ARCH_OUTER), _rocker_height(z)), side)
+		var edge := ring[0]
+		var radial := Vector3(0, maxf(edge.y - WHEEL_Y, 0.0), edge.z - axle).normalized()
+		var fold := edge - face * 0.005 - radial * 0.004
+		var back := Vector3(center.x, fold.y, fold.z)
+		if not previous.is_empty():
+			for j in range(ring.size() - 1):
+				var points: Array[Vector3] = [previous[j], ring[j], ring[j + 1], previous[j + 1]]
+				_smooth_quad(points, [_side_normal(points[0], side), _side_normal(points[1], side),
+					_side_normal(points[2], side), _side_normal(points[3], side)], "paint", PAINT)
+			_smooth_quad([previous[0], edge, fold, previous_fold],
+				[_side_normal(previous[0], side), _side_normal(edge, side), -radial, -previous_radial], "paint", PAINT)
+			_quad(previous_fold, fold, back, previous_back, "dark", Color("393934"), -radial)
+			_triangle(previous_back, back, center, "dark", Color("242521"), face)
+		previous = ring
+		previous_fold = fold
+		previous_back = back
+		previous_radial = radial
 
 
 func _arch_width(axle: float) -> float:
-	return 0.339 if axle < 0 else 0.326
+	return 0.325 if axle < 0 else 0.319
 
 
 func _arch_top(axle: float) -> float:
-	return 0.355 if axle < 0 else 0.370
+	return 0.323 if axle < 0 else 0.321
 
 
-func _arch_point(axle: float, side: float, angle: float, flare := 0.0, depth := 0.0) -> Vector3:
-	var z := axle + (_arch_width(axle) + flare) * cos(angle)
-	var y := maxf(SILL_Y, WHEEL_Y + (_arch_top(axle) + flare) * sin(angle))
-	return Vector3(side * (_side_width(z, y) - depth), y, z)
+func _arch_radius(axle: float, z: float, y: float) -> float:
+	return Vector2((z - axle) / _arch_width(axle), maxf(0.0, y - WHEEL_Y) / _arch_top(axle)).length()
 
 
 func _build_cabin() -> void:
 	for side: float in [-1, 1]:
 		var corners: Array[Vector3] = [_cabin_edge(0, 0, side), _cabin_edge(0, 1, side),
 			_cabin_edge(1, 1, side), _cabin_edge(1, 0, side)]
-		var post_low := _cabin_edge(0.502, 0, side)
-		var post_top := _cabin_edge(0.535, 1, side)
+		var post_low := _cabin_edge(POST_SILL, 0, side)
+		var post_top := _cabin_edge(POST_ROOF, 1, side)
 		var door: Array[Vector3] = [corners[0], corners[1], post_top, post_low]
 		var quarter: Array[Vector3] = [post_low, post_top, corners[2], corners[3]]
 		var outward := Vector3.RIGHT * side
-		_window(door, [Vector2(0.083, 0.055), Vector2(0.062, 0.920), Vector2(0.950, 0.920), Vector2(0.948, 0.052)], outward, 0.045)
-		_window(quarter, [Vector2(0.057, 0.051), Vector2(0.072, 0.917), Vector2(0.906, 0.914), Vector2(0.804, 0.081)], outward, 0.123)
+		_window(door, [Vector2(0.083, 0.055), Vector2(0.062, 0.933), Vector2(0.950, 0.933), Vector2(0.948, 0.052)], outward, 0.045)
+		_window(quarter, [Vector2(0.049, 0.051), Vector2(0.066, 0.933), Vector2(0.849, 0.928), Vector2(0.792, 0.073)], outward, 0.090)
 		# A separate fixed quarter-light is visible behind each mirror.
-		var divider_top := _panel_point(door, 0.230, 0.916) + outward * 0.010
+		var divider_top := _panel_point(door, 0.230, 0.931) + outward * 0.010
 		var divider_low := _panel_point(door, 0.376, 0.055) + outward * 0.010
 		_line(divider_low, divider_top, 0.015, "dark", SEAL)
 		var shut_top := post_top + outward * 0.002
 		_shut_line(shut_top, post_low + outward * 0.002, outward, 0.003)
 		_line(post_low + outward * 0.003, _side_point(post_low.z, 0.416, side) + outward * 0.005, 0.004, "dark", Color("52504c"))
-		_shut_line(corners[1] + outward * 0.003, corners[2] + outward * 0.003, outward, 0.006)
+		_roof_gutter(side)
 		# The liftgate continues down the outer edge of the rear glass frame.
 		var hatch_top := corners[2].lerp(Vector3(0, corners[2].y, corners[2].z), 0.029)
 		var hatch_base := corners[3].lerp(Vector3(0, corners[3].y, corners[3].z), 0.027)
-		var hatch_normal := Vector3(0, 0.90, 0.43)
+		var hatch_normal := _hatch_normal()
 		_shut_line(hatch_top + hatch_normal * 0.0015, hatch_base + hatch_normal * 0.0015, hatch_normal, 0.004)
 		_shut_line(hatch_base + Vector3.BACK * 0.002, _hatch_point(hatch_base.x, 0.312) + Vector3.BACK * 0.002, Vector3.BACK, 0.004)
 		_build_mirror(side)
@@ -556,13 +590,13 @@ func _build_cabin() -> void:
 	_window(_end_window(FRONT_GLASS_BOTTOM, FRONT_GLASS_TOP),
 		[Vector2(0.049, 0.047), Vector2(0.044, 0.927), Vector2(0.956, 0.927), Vector2(0.951, 0.047)], Vector3.FORWARD, 0.063, 0.0)
 	_window(_end_window(HATCH_GLASS_BOTTOM, HATCH_GLASS_TOP),
-		[Vector2(0.088, 0.090), Vector2(0.057, 0.897), Vector2(0.943, 0.897), Vector2(0.912, 0.090)], Vector3.BACK, 0.064)
-	for column in 16:
+		[Vector2(0.081, 0.091), Vector2(0.058, 0.908), Vector2(0.942, 0.908), Vector2(0.919, 0.091)], Vector3.BACK, 0.084)
+	for column in ROOF_COLUMNS.size() - 1:
 		for row in 10:
 			var points: Array[Vector3] = []
 			var normals: Array[Vector3] = []
 			for corner: Vector2 in [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)]:
-				var u := (column + corner.x) / 8.0 - 1.0
+				var u: float = ROOF_COLUMNS[column + int(corner.x)]
 				var v := (row + corner.y) / 10.0
 				points.append(_roof_point(u, v))
 				var across := _roof_point(u + 0.001, v) - _roof_point(u - 0.001, v)
@@ -572,9 +606,9 @@ func _build_cabin() -> void:
 	for front: bool in [true, false]:
 		var edge := FRONT_GLASS_TOP if front else HATCH_GLASS_TOP
 		var t := 0.0 if front else 1.0
-		for column in 16:
-			var u0 := column / 8.0 - 1.0
-			var u1 := (column + 1) / 8.0 - 1.0
+		for column in ROOF_COLUMNS.size() - 1:
+			var u0: float = ROOF_COLUMNS[column]
+			var u1: float = ROOF_COLUMNS[column + 1]
 			_quad(Vector3(u0 * edge.x, edge.y, edge.z), Vector3(u1 * edge.x, edge.y, edge.z),
 				_roof_point(u1, t), _roof_point(u0, t), "paint", PAINT, Vector3.FORWARD if front else Vector3.BACK)
 			if not front:
@@ -588,8 +622,30 @@ func _build_cabin() -> void:
 func _roof_point(u: float, v: float) -> Vector3:
 	var edge := FRONT_GLASS_TOP.lerp(HATCH_GLASS_TOP, v)
 	edge.x *= u
-	edge.y += (1.0 - u * u) * (0.020 + 0.011 * sin(PI * v))
+	var crown := (1.0 - u * u) * (0.014 + 0.014 * sin(PI * v))
+	# The last 27 mm of the crown roll over towards the gutter.
+	var roll := maxf(0.0, (absf(u) - 0.955) / 0.045)
+	edge.y += crown + 0.012 * (1.0 - roll * roll)
 	return edge
+
+
+func _roof_gutter(side: float) -> void:
+	var profile := PackedVector2Array([Vector2(0, -0.004), Vector2(0.006, -0.003),
+		Vector2(0.010, 0.001), Vector2(0.010, 0.005), Vector2(0.007, 0.006), Vector2(0.004, 0.002)])
+	for segment in 12:
+		var rings: Array[PackedVector3Array] = []
+		for column in 2:
+			var t := (segment + column) / 12.0
+			var foot := _cabin_edge(t, 1.0, side)
+			var taper := 0.18 + 0.82 * smoothstep(0.0, 0.09, minf(t, 1.0 - t))
+			var ring := PackedVector3Array()
+			for p in profile:
+				ring.append(foot + Vector3(side * p.x, p.y, 0) * taper)
+			rings.append(ring)
+		for row in profile.size() - 1:
+			var section := profile[row + 1] - profile[row]
+			_quad(rings[0][row], rings[1][row], rings[1][row + 1], rings[0][row + 1],
+				"paint", PAINT, Vector3(side * section.y, -section.x, 0))
 
 
 func _cabin_edge(u: float, v: float, side: float) -> Vector3:
@@ -617,11 +673,8 @@ func _panel_point(points: Array[Vector3], u: float, v: float) -> Vector3:
 
 func _window(perimeter: Array[Vector3], opening_uv: Array[Vector2], outward: Vector3, rounding: float, bead_height := 0.0035) -> void:
 	var opening: Array[Vector3] = []
-	var center := Vector3.ZERO
 	for uv in opening_uv:
-		var point := _panel_point(perimeter, uv.x, uv.y)
-		opening.append(point)
-		center += point * 0.25
+		opening.append(_panel_point(perimeter, uv.x, uv.y))
 	var pane_normal := (perimeter[1] - perimeter[0]).cross(perimeter[3] - perimeter[0]).normalized()
 	if pane_normal.dot(outward) < 0.0:
 		pane_normal = -pane_normal
@@ -629,26 +682,29 @@ func _window(perimeter: Array[Vector3], opening_uv: Array[Vector2], outward: Vec
 	# outside and lets the driver look through the full opening.
 	var bead_lift := pane_normal * bead_height * 1.28
 	var pane_lift := pane_normal * (minf(0.001, bead_height) - 0.0045)
-	var painted_edge: Array[Vector3] = []
-	var rubber_edge: Array[Vector3] = []
+	var bead := _inset_opening(opening, pane_normal, 0.004)
+	var glass := _inset_opening(opening, pane_normal, 0.013 if outward == Vector3.BACK else 0.010)
+	var bow := 0.008 if absf(outward.z) > 0.5 else 0.005
+	var corners := PackedVector2Array([Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT])
+	var boundary := PackedVector2Array()
 	for index in 4:
-		var previous := opening[index].lerp(opening[(index + 3) % 4], rounding)
-		var next := opening[index].lerp(opening[(index + 1) % 4], rounding)
+		var previous := corners[index].lerp(corners[(index + 3) % 4], rounding)
+		var next := corners[index].lerp(corners[(index + 1) % 4], rounding)
 		for sample in 5:
 			var t := sample / 4.0
-			var boundary := previous.lerp(opening[index], t).lerp(opening[index].lerp(next, t), t)
-			painted_edge.append(perimeter[index].lerp(boundary, 0.10))
-			rubber_edge.append(boundary)
-	for index in rubber_edge.size():
-		var next := (index + 1) % rubber_edge.size()
-		var a := rubber_edge[index]
-		var b := rubber_edge[next]
-		var bead_a := a.move_toward(center, 0.005) + bead_lift
-		var bead_b := b.move_toward(center, 0.005) + bead_lift
-		var inner_a := a.move_toward(center, 0.016) + pane_lift
-		var inner_b := b.move_toward(center, 0.016) + pane_lift
-		var outer_a := painted_edge[index]
-		var outer_b := painted_edge[next]
+			boundary.append(previous.lerp(corners[index], t).lerp(corners[index].lerp(next, t), t))
+	for index in boundary.size():
+		var next := (index + 1) % boundary.size()
+		var uv := boundary[index]
+		var uv_next := boundary[next]
+		var a := _panel_point(opening, uv.x, uv.y)
+		var b := _panel_point(opening, uv_next.x, uv_next.y)
+		var bead_a := _panel_point(bead, uv.x, uv.y) + bead_lift
+		var bead_b := _panel_point(bead, uv_next.x, uv_next.y) + bead_lift
+		var inner_a := _glass_point(glass, uv, pane_normal, bow) + pane_lift
+		var inner_b := _glass_point(glass, uv_next, pane_normal, bow) + pane_lift
+		var outer_a := perimeter[index / 5].lerp(a, 0.76) + pane_normal * 0.0015
+		var outer_b := perimeter[next / 5].lerp(b, 0.76) + pane_normal * 0.0015
 		_triangle(perimeter[index / 5], outer_a, outer_b, "paint", PAINT, outward)
 		if index % 5 == 4:
 			_triangle(perimeter[index / 5], outer_b, perimeter[next / 5], "paint", PAINT, outward)
@@ -673,7 +729,23 @@ func _window(perimeter: Array[Vector3], opening_uv: Array[Vector2], outward: Vec
 		var crown_b := bead_b.lerp(inner_b, 0.26) + pane_normal * 0.002
 		_quad(bead_a, bead_b, crown_b, crown_a, "rub_strip", Color("545856"), pane_normal)
 		_quad(crown_a, crown_b, inner_b, inner_a, "dark", SEAL, pane_normal)
-		_pane_sector(center + pane_lift, inner_a, inner_b, pane_normal)
+		_pane_sector(glass, uv, uv_next, pane_normal, pane_lift, bow)
+
+
+# Offset the glazing channel perpendicular to each edge so the gasket keeps
+# its width along the long window sill and around the pointed quarter light.
+func _inset_opening(opening: Array[Vector3], normal: Vector3, width: float) -> Array[Vector3]:
+	var inset: Array[Vector3] = []
+	var center := _panel_point(opening, 0.5, 0.5)
+	for index in 4:
+		var p := opening[index]
+		var before := normal.cross(p - opening[(index + 3) % 4]).normalized()
+		var after := normal.cross(opening[(index + 1) % 4] - p).normalized()
+		var bisector := (before + after).normalized()
+		if bisector.dot(center - p) < 0.0:
+			bisector = -bisector
+		inset.append(p + bisector * width / maxf(absf(bisector.dot(after)), 0.10))
+	return inset
 
 
 # The inner liftgate pressing rolls away from the roof flange, then steps
@@ -692,19 +764,29 @@ func _liftgate_reveal(outer_a: Vector3, outer_b: Vector3, inner_a: Vector3, inne
 		b = next_b
 
 
-func _pane_sector(center: Vector3, a: Vector3, b: Vector3, normal: Vector3) -> void:
-	# Sample a shallow bow into each panel and keep the sealing edge fixed.
-	var bow := 0.013
-	for ring in 3:
-		var points: Array[Vector3] = []
-		var normals: Array[Vector3] = []
-		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-			var edge := a if corner.y == 0 else b
-			var radius := (ring + corner.x) / 3.0
-			var radial := edge - center
-			points.append(center.lerp(edge, radius) + normal * bow * (1.0 - radius * radius))
-			normals.append((normal + radial * (2.0 * bow * radius / radial.length_squared())).normalized())
-		_smooth_quad(points, normals, "glass", Color.WHITE)
+func _glass_point(glass: Array[Vector3], uv: Vector2, normal: Vector3, bow: float) -> Vector3:
+	var p := uv * 2.0 - Vector2.ONE
+	return _panel_point(glass, uv.x, uv.y) + normal * bow * (1.0 - p.x * p.x) * (1.0 - p.y * p.y)
+
+
+func _pane_sector(glass: Array[Vector3], a: Vector2, b: Vector2, normal: Vector3, lift: Vector3, bow: float) -> void:
+	# All sectors sample one continuous sheet. A radial normal per triangle
+	# would fold a straight reflected curb where two sectors meet.
+	var spans := ceili(a.distance_to(b) * 8.0)
+	for segment in spans:
+		for ring in 4:
+			var points: Array[Vector3] = []
+			var normals: Array[Vector3] = []
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var edge := a.lerp(b, float(segment + corner.y) / spans)
+				var uv := Vector2(0.5, 0.5).lerp(edge, (ring + corner.x) / 4.0)
+				points.append(_glass_point(glass, uv, normal, bow) + lift)
+				var p := uv * 2.0 - Vector2.ONE
+				var du := (glass[3] - glass[0]).lerp(glass[2] - glass[1], uv.y) - normal * 4.0 * bow * p.x * (1.0 - p.y * p.y)
+				var dv := (glass[1] - glass[0]).lerp(glass[2] - glass[3], uv.x) - normal * 4.0 * bow * p.y * (1.0 - p.x * p.x)
+				var n := du.cross(dv).normalized()
+				normals.append(n if n.dot(normal) > 0.0 else -n)
+			_smooth_quad(points, normals, "glass", Color.WHITE)
 
 
 func _build_mirror(side: float) -> void:
@@ -792,7 +874,7 @@ func _build_ends() -> void:
 		_rear_lamp(side)
 	var front_badge := _fascia_point(Vector2(0, 0.209), -1, 0.021)
 	_vw_badge(front_badge, 0.052, front)
-	_vw_badge(_hatch_point(-0.605, 0.402) + Vector3.BACK * 0.006, 0.042, Vector3(0, 0.32, 1).normalized())
+	_vw_badge(_hatch_point(-0.605, 0.402) + Vector3.BACK * 0.006, 0.048, Vector3(0, 0.32, 1).normalized())
 	_hatch_badge()
 	var lock := _hatch_point(0, 0.390) + Vector3.BACK * 0.004
 	_round_face(lock, 0.014, Vector3.BACK, "chrome", CHROME, 16)
@@ -876,8 +958,8 @@ func _build_fascia(end: float) -> void:
 		else:
 			var a := _fascia_point(Vector2(x0, 0.294), end)
 			var b := _fascia_point(Vector2(x1, 0.294), end)
-			var c := _hatch_point(x1 * 0.935, 0.306)
-			var d := _hatch_point(x0 * 0.935, 0.306)
+			var c := _hatch_point(x1 * 0.745 / 0.800, 0.306)
+			var d := _hatch_point(x0 * 0.745 / 0.800, 0.306)
 			_quad(a, b, c, d, "paint", PAINT, Vector3.BACK)
 			_stamped_hatch_section(x0, x1)
 			_shut_line(a + Vector3.BACK * 0.0025, b + Vector3.BACK * 0.0025, Vector3.BACK, 0.0035)
@@ -919,7 +1001,7 @@ func _hatch_point(x: float, y: float) -> Vector3:
 	var depth := lerpf(1.832, HATCH_GLASS_BOTTOM.z, height) - 0.013 * pow(absf(x) / 0.745, 4) * (1.0 - height)
 	var crown := 1.0 - pow(clampf(absf(x) / 0.745, 0.0, 1.0), 2.5)
 	var taper := smoothstep(0.306, 0.340, y) * (1.0 - smoothstep(0.435, 0.470, y))
-	depth += crown * taper * (0.014 + 0.004 * exp(-pow((y - 0.429) / 0.012, 2.0)))
+	depth += crown * taper * (0.005 + 0.0018 * exp(-pow((y - 0.429) / 0.015, 2.0)))
 	return Vector3(x, y, depth)
 
 
@@ -930,7 +1012,8 @@ func _stamped_hatch_section(x0: float, x1: float) -> void:
 		var normals: Array[Vector3] = []
 		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 			var y := rows[row + corner.y]
-			var x := (x0 if corner.x == 0 else x1) * lerpf(0.935, 0.930, inverse_lerp(0.306, 0.470, y))
+			var width := lerpf(0.745, HATCH_GLASS_BOTTOM.x, inverse_lerp(0.306, 0.470, y))
+			var x := (x0 if corner.x == 0 else x1) * width / 0.800
 			var horizontal := _hatch_point(x + 0.001, y) - _hatch_point(x - 0.001, y)
 			var vertical := _hatch_point(x, y + 0.001) - _hatch_point(x, y - 0.001)
 			points.append(_hatch_point(x, y))
@@ -966,7 +1049,9 @@ func _build_bumper(end: float) -> void:
 			Vector2(-0.098, 0.011), Vector2(-0.111, 0.017), Vector2(-0.139, 0.032),
 			Vector2(-0.164, 0.057), Vector2(-0.180, 0.079), Vector2(-0.185, 0.106)]
 		shades.resize(profiles.size() - 1)
-		shades.fill(Color("5a5b58"))
+		shades.fill(Color("5d605e"))
+		for row in range(15, shades.size()):
+			shades[row] = shades[row].darkened(0.055 * (row - 14))
 		for groove: int in [6, 7, 13, 14]:
 			shades[groove] = Color("464844")
 	for side: float in [-1, 1]:
@@ -1031,8 +1116,9 @@ func _bumper_point(station: Vector2, profile: Vector2, end: float, side: float) 
 	if end > 0 and from_face > 0.105:
 		# The end follows the rolled wheel opening at each height.
 		var reach := smoothstep(0.135, 0.397, from_face)
-		var rise := clampf((y - WHEEL_Y) / _arch_top(REAR_AXLE), -1.0, 1.0)
-		var arch := REAR_AXLE + _arch_width(REAR_AXLE) * sqrt(1.0 - rise * rise)
+		var rise := clampf((y - WHEEL_Y) / _arch_top(REAR_AXLE), 0.0, 1.0)
+		var toe := ARCH_FOOT_RUN * clampf(inverse_lerp(WHEEL_Y, SILL_Y, y), 0.0, 1.0)
+		var arch := REAR_AXLE + _arch_width(REAR_AXLE) * sqrt(1.0 - rise * rise) + toe
 		point.z = lerpf(point.z, arch, reach)
 		var skin := _side_width(point.z, y) + 0.006
 		point.x = side * lerpf(absf(point.x), skin, reach)
@@ -1098,7 +1184,7 @@ func _rear_lens_cell(side: float, lo: Vector2, hi: Vector2, label: String, color
 				var up := _fascia_point(Vector2(x, y + 0.001), 1, depth) - _fascia_point(Vector2(x, y - 0.001), 1, depth)
 				var bevel := Vector3(side * (u - 0.5), v - 0.5, 0.0) * (1.0 - chamfer) * 0.36
 				normals.append((tangent.cross(up).normalized() + bevel).normalized())
-				colors.append(color.lerp(Color.WHITE, 0.86) * (0.78 + 0.20 * chamfer + 0.02 * face))
+				colors.append(color.lerp(Color.WHITE, 0.86) * (0.73 + 0.23 * chamfer + 0.10 * face))
 				# The passive cell shows its small facets without a repeated bulb behind them.
 				var sample_u := lerpf(0.012, 0.158, u) if label == "reflex_lens" else u
 				if lo.x > 0.675:
@@ -1475,7 +1561,9 @@ func _floor_controls() -> void:
 				var out := _boot_fold(folds[mini(k + 1, folds.size() - 1)], turn) - point
 				points.append(point)
 				normals.append((into.normalized() + out.normalized()).cross(around).normalized())
-			_smooth_quad(points, normals, "vinyl", Color("c9c8c3"))
+			# The underside of each raised lip is shaded by the fold above it.
+			var shoulder := folds[row + 1].y > folds[row].y
+			_smooth_quad(points, normals, "grip", Color("858680") if shoulder else Color("bdc0b9"))
 	_tube(Vector3(0, 0.399, 0.051), Vector3(0, 0.412, 0.049), 0.010, 0.0085, "vinyl", Color("c9c8c3"), 20)
 	_tube(Vector3(0, 0.408, 0.049), Vector3(0, 0.456, 0.040), 0.0068, 0.0057, "cabin_abs", Color("73766d"))
 	_shift_knob()
@@ -1485,14 +1573,12 @@ func _boot_fold(section: Vector2, turn: float) -> Vector3:
 	var t := inverse_lerp(0.321, 0.401, section.x)
 	var angle := turn * PI * 0.5
 	var direction := Vector2(cos(angle), sin(angle))
-	var exponent := lerpf(12.0, 2.0, smoothstep(0.0, 0.72, t))
+	# Each convolution is a pressed rectangle with radiused corners. Only
+	# the collar rounds into the shaft, leaving four straight terraces.
+	var exponent := lerpf(9.0, 2.0, smoothstep(0.73, 1.0, t))
 	var ellipse := pow(pow(absf(direction.x), exponent) + pow(absf(direction.y), exponent), -1.0 / exponent)
-	var envelope := sin(PI * t)
-	var sag := envelope * (0.006 * sin(angle - 0.7) + 0.0035 * sin(3.0 * angle + 1.8 * t))
-	var fold := 1.0 + envelope * (0.075 * sin(3.0 * angle - t) + 0.045 * cos(5.0 * angle + 2.0 * t))
-	var radial := direction * ellipse * section.y * fold
-	return Vector3(radial.x + 0.004 * envelope, section.x + sag,
-		0.0635 - 0.0125 * t + radial.y * lerpf(1.165, 1.0, t))
+	var radial := direction * ellipse * section.y
+	return Vector3(radial.x, section.x, 0.0635 - 0.0125 * t + radial.y * lerpf(1.165, 1.0, t))
 
 
 func _mat_point(side: float, uv: Vector2) -> Vector3:
@@ -1612,7 +1698,7 @@ func _pillar_lining(side: float) -> void:
 		sill_front + Vector3(-side * 0.054, -0.027, 0), "dashpad", Color("75746c"), Vector3.UP)
 	_triangle(Vector3(side * 0.697, 0.421, -0.61), Vector3(side * 0.675, 0.555, -0.481),
 		Vector3(side * 0.700, 0.432, -0.415), "cabin_abs", Color("484943"), Vector3.LEFT * side)
-	for limits: Vector2 in [Vector2(0.000, 0.049), Vector2(0.488, 0.526), Vector2(0.934, 0.993)]:
+	for limits: Vector2 in [Vector2(0.000, 0.049), Vector2(POST_SILL - 0.020, POST_SILL + 0.020), Vector2(0.934, 0.993)]:
 		for row in 10:
 			for col in 8:
 				var pts: Array[Vector3] = []
@@ -1626,7 +1712,11 @@ func _pillar_lining(side: float) -> void:
 					pts.append(_post_trim(side, limits, u, v))
 					ns.append(side * across.cross(along).normalized())
 					uv.append(Vector2(u * 0.74, v * 5.1))
-				_smooth_quad(pts, ns, "dashpad", Color("b2b4ac"), [], uv)
+				# Exposed bodywork between the windshield seal and the door trim.
+				if limits.x == 0.0 and col >= 2 and col < 6:
+					_smooth_quad(pts, ns, "paint", PAINT)
+				else:
+					_smooth_quad(pts, ns, "dashpad", Color("b2b4ac"), [], uv)
 		for boundary: float in [0.03, 0.97]:
 			for k in 8:
 				_tube(_post_trim(side, limits, boundary, k / 8.0), _post_trim(side, limits, boundary, (k+1) / 8.0),
@@ -1643,7 +1733,10 @@ func _post_trim(side: float, limits: Vector2, u: float, v: float) -> Vector3:
 		# headliner. A narrow straight land separates its crown from the seal.
 		crown += press * (0.013 * (1.0 - smoothstep(0.01, 0.22, v)) - 0.008 * smoothstep(0.63, 1.0, v))
 		crown -= 0.002 * exp(-pow((u - 0.17) / 0.068, 2.0))
-	return _cabin_edge(lerpf(limits.x, limits.y, u), v, side) + Vector3(-side * crown, -0.005 * press, 0.002 * press)
+	var station := lerpf(limits.x, limits.y, u)
+	if limits.x > 0.3 and limits.x < 0.7:
+		station += (POST_ROOF - POST_SILL) * v
+	return _cabin_edge(station, v, side) + Vector3(-side * crown, -0.005 * press, 0.002 * press)
 
 
 
@@ -1680,9 +1773,8 @@ func _rear_seat_point(kind: SeatPad, angle: float, t: float) -> Vector3:
 	var fullness := signf(front) * pow(absf(front), 0.42)
 	var x := 0.600 * side * taper
 	if kind == SeatPad.BACK:
-		var cross_seam := exp(-pow((t - 0.653) / 0.018, 2.0))
 		var lumbar := 0.014 * exp(-pow((t - 0.32) / 0.30, 2.0))
-		var padding := 0.049 * fullness + facing * (lumbar + panel * (0.007 - 0.0055 * cross_seam) - seam)
+		var padding := 0.049 * fullness + facing * (lumbar + panel * 0.007 - seam)
 		return Vector3(x, 0.305 + 0.337 * t, 1.225 + 0.088 * t - edge * padding)
 	var dish := panel * 0.013 * exp(-pow((t - 0.63) / 0.28, 2.0))
 	var padding := 0.054 * fullness - facing * (dish + seam)
@@ -1806,16 +1898,13 @@ func _sewn_pad(x: float, kind: SeatPad, rear := false) -> void:
 			var b := a + segments + 1
 			var angle := (angles[col] + angles[col + 1]) * 0.5
 			var facing := cos(angle)
-			var insert := facing > 0.70 and t > 0.055 and t < 0.94
+			var insert := kind != SeatPad.HEAD and facing > 0.70 and t > 0.055 and t < 0.94
 			if rear:
-				insert = facing > -0.16
-			elif kind == SeatPad.HEAD:
-				insert = absf(sin(angle)) < 0.82
-			var backing := facing < 0.0 if kind != SeatPad.HEAD else not insert
+				insert = absf(angle) < 7.0 * PI / 24.0
+			var backing := kind != SeatPad.HEAD and facing < 0.0
 			if not rear and kind == SeatPad.BASE:
 				backing = facing < 0.36
 			var label := "jacquard" if insert else ("vinyl" if backing else "velour")
-			var freq := Vector2(6.3, 6.3)
 			# In a loft the station and angle order already define the outside.
 			# A bolster can bend past the first corner's shading normal within
 			# one quad; choosing winding from that normal opens holes in its flank.
@@ -1823,10 +1912,8 @@ func _sewn_pad(x: float, kind: SeatPad, rear := false) -> void:
 			var surface := _surface(label)
 			for i: int in indices:
 				var cloth_uv := uvs[i]
-				if insert and not rear and kind != SeatPad.HEAD:
+				if insert:
 					cloth_uv.x = points[i].x - x
-				if label == "velour":
-					cloth_uv = Vector2(cloth_uv.y, -cloth_uv.x) + Vector2(0.027, 0.019)
 				var dye := Color.WHITE
 				if rear and facing > 0.0:
 					var theta := absf(angles[i % angles.size()])
@@ -1834,7 +1921,7 @@ func _sewn_pad(x: float, kind: SeatPad, rear := false) -> void:
 					dye = Color.WHITE.darkened(0.17 * exp(-pow(edge_distance / 0.007, 2.0)))
 					if theta < PI / 12.0 or theta > 7.0 * PI / 24.0:
 						cloth_uv += Vector2(0.017, 0.039)
-				surface.set_uv(cloth_uv * freq)
+				surface.set_uv(cloth_uv * 6.3)
 				surface.set_normal(normals[i])
 				surface.set_color(dye)
 				surface.add_vertex(points[i])
@@ -1976,9 +2063,9 @@ func _dashboard() -> void:
 	var vent_a := Rect2(-0.111, 0.393, 0.111, 0.067)
 	var vent_b := Rect2(0.004, 0.393, 0.111, 0.067)
 	var heater := Rect2(-0.110, 0.330, 0.225, 0.053)
-	var radio := Rect2(-0.110, 0.267, 0.225, 0.055)
+	var blanking_plate := Rect2(-0.110, 0.267, 0.225, 0.055)
 	var pocket := Rect2(0.158, 0.265, 0.383, 0.091)
-	var holes: Array[Rect2] = [left_vent, right_vent, vent_a, vent_b, heater, radio, pocket]
+	var holes: Array[Rect2] = [left_vent, right_vent, vent_a, vent_b, heater, blanking_plate, pocket]
 	var xs: Array[float] = [-0.727, -0.707, -0.540, -0.354, -0.220, -0.156, -0.122, -0.111,
 		-0.099, -0.092, 0.095, 0.102, 0.114, 0.125, 0.153, 0.193, 0.214, 0.480, 0.512, 0.529, 0.551, 0.707, 0.727]
 	var ys: Array[float] = [0.251, 0.256, 0.270, 0.286, 0.302, 0.318, 0.340, 0.356, 0.370, 0.399, 0.420, 0.445, 0.470, 0.475]
@@ -2017,8 +2104,8 @@ func _dashboard() -> void:
 			var d := _dashboard_face(x, ys[j + 1])
 			var ns: Array[Vector3] = [_fascia_normal(x, ys[j]), _fascia_normal(next, ys[j]),
 				_fascia_normal(next, ys[j + 1]), _fascia_normal(x, ys[j + 1])]
-			# One dark carrier holds the radio, slides and paired fresh-air registers.
-			if center.x > -0.115 and center.x < 0.119 and center.y > radio.position.y and center.y < vent_a.end.y:
+			# One dark carrier holds the blanking plate, sliders and paired fresh-air registers.
+			if center.x > -0.115 and center.x < 0.119 and center.y > blanking_plate.position.y and center.y < vent_a.end.y:
 				_smooth_quad([a, b, c, d], ns, "cabin_abs", Color("777873"))
 			elif center.x > -0.553 and center.x < -0.132 and center.y < 0.445:
 				_smooth_quad([a, b, c, d], ns, "vinyl", Color("96978f"))
@@ -2097,8 +2184,8 @@ func _dashboard() -> void:
 	for vent in [left_vent, right_vent, vent_a, vent_b]:
 		_fascia_insert(vent, 0)
 	_fascia_insert(heater, 2)
-	_fascia_insert(radio, 1)
-	_glove_shelf(pocket)
+	_fascia_insert(blanking_plate, 1)
+	_glove_box(pocket)
 	_defrosters()
 	_instrument_hood()
 	_column_controls()
@@ -2182,7 +2269,12 @@ func _fascia_insert(rect: Rect2, component: int) -> void:
 	if component == 0:
 		_air_register(frame, size - Vector2.ONE * 0.011, inner)
 	elif component == 1:
-		_cassette_deck(frame, size - Vector2.ONE * 0.007, front - 0.0003)
+		# The lower DIN opening has a plain recessed cover and a raised lower lip.
+		var inside := _control_loop(frame, size - Vector2(0.018, 0.017), 0.0026, -0.009)
+		_control_band(inner, inside, "cabin_abs", Color("505451"))
+		_control_cap(frame, inside, -0.009, "cabin_abs", Color("757872"))
+		var lip := frame.translated_local(Vector3(0, -size.y * 0.31, -0.0085))
+		_control_button(lip, Vector2(size.x - 0.026, 0.0035), 0.0028, 0.0009, Color("767a73"))
 	else:
 		_heater_panel(frame, size - Vector2.ONE * 0.007, front - 0.0003)
 
@@ -2354,7 +2446,7 @@ func _heater_panel(frame: Transform3D, size: Vector2, z: float) -> void:
 	_control_print(frame.translated_local(Vector3(0, 0, z + 0.00045)), size * Vector2(0.93, 0.97), Rect2(0, 0, 760, 124))
 	for i in holes.size():
 		var well := _console_well(frame, holes[i], z, 0.0065)
-		var slider := well.translated_local(Vector3((-0.24 if i == 0 else 0.18) * size.x, 0, -0.005))
+		var slider := well.translated_local(Vector3((-0.32 if i == 0 else -0.28) * size.x, 0, -0.005))
 		_control_button(slider, Vector2(0.013, 0.0033), 0.007, 0.001, Color("686961"))
 		var cap := slider.translated_local(Vector3(0, 0, 0.0068))
 		_control_button(cap, Vector2(0.019, 0.008), 0.006, 0.0024, Color("767871"))
@@ -2363,34 +2455,7 @@ func _heater_panel(frame: Transform3D, size: Vector2, z: float) -> void:
 			_line(cap * Vector3(x, -0.0021, 0.0062), cap * Vector3(x, 0.0021, 0.0062), 0.00072, "cabin_abs", Color("41443e"))
 
 
-func _cassette_deck(frame: Transform3D, size: Vector2, z: float) -> void:
-	var display := Rect2(-0.31 * size.x, 0.013 * size.y, 0.31 * size.x, 0.35 * size.y)
-	var tape := Rect2(size.x * 0.028, size.y * 0.022, size.x * 0.37, size.y * 0.33)
-	var keys := Rect2(-0.309 * size.x, -0.376 * size.y, 0.77 * size.x, size.y * 0.30)
-	_cut_panel_face(frame, size, [display, tape, keys], z)
-	var lcd := _console_well(frame, display, z, 0.0042)
-	_control_print(lcd.translated_local(Vector3(0, 0, -0.0031)), display.size - Vector2.ONE * 0.0024, Rect2(1, 141, 246, 94))
-	var slot := _console_well(frame, tape, z, 0.014)
-	var flap := slot.translated_local(Vector3(0, tape.size.y * 0.09, -0.004)).rotated_local(Vector3.RIGHT, -0.21)
-	_control_button(flap, tape.size * Vector2(0.965, 0.62), 0.0018, 0.0008, Color("494e49"))
-	_control_print(flap.translated_local(Vector3(0, 0, 0.0021)), tape.size * Vector2(0.62, 0.46), Rect2(702, 161, 184, 59))
-	var row := _console_well(frame, keys, z, 0.005)
-	for k in 6:
-		var pitch := keys.size.x / 6.0
-		var key := row.translated_local(Vector3((k - 2.5) * pitch, 0, -0.0045)).rotated_local(Vector3.RIGHT, -0.10)
-		_control_button(key, Vector2(pitch - 0.0020, keys.size.y - 0.0016), 0.0075, 0.002, Color("646962"))
-		_control_print(key.translated_local(Vector3(0, 0, 0.0078)), Vector2(0.011, 0.0078), Rect2(294 + 60 * k, 158, 52, 52))
-	var knob := frame.translated_local(Vector3(-0.402 * size.x, 0.002, z))
-	_tube(knob.origin, knob * Vector3(0, 0, 0.0025), 0.018, 0.017, "cabin_abs", Color("393d39"), 32)
-	_knurled_dial(knob.translated_local(Vector3(0, 0, 0.0023)), 0.014, 0.013, Color("62665f"))
-	_line(knob * Vector3(-0.006, 0.0045, 0.0157), knob * Vector3(-0.009, 0.007, 0.0157), 0.00125, "cabin_abs", Color("d0c8aa"))
-	var eject := frame.translated_local(Vector3(0.437 * size.x, 0.19 * size.y, z))
-	_control_button(eject, Vector2(0.009, 0.012), 0.0037, 0.0018, Color("666962"))
-	_triangle(eject * Vector3(-0.0023, -0.001, 0.004), eject * Vector3(0.0023, -0.001, 0.004),
-		eject * Vector3(0, 0.0028, 0.004), "cabin_abs", Color("c0c0af"), frame.basis.z)
-
-
-func _glove_shelf(rect: Rect2) -> void:
+func _glove_box(rect: Rect2) -> void:
 	var frame := _console_frame(rect)
 	var size := rect.size
 	var center := rect.get_center()
@@ -2413,41 +2478,18 @@ func _glove_shelf(rect: Rect2) -> void:
 	var aperture := _glove_contour(center, size, 0, 0)
 	var lip := _glove_contour(center, size - Vector2.ONE * 0.006, 0.011, 0.001)
 	var return_edge := _glove_contour(center, size - Vector2.ONE * 0.012, 0.012, -0.0038)
-	var back := _glove_contour(center + Vector2(0, 0.002), size - Vector2(0.036, 0.021), 0.013, -0.094)
+	var lid_edge := _glove_contour(center, size - Vector2.ONE * 0.014, 0.009, -0.003)
+	var lid_face := _glove_contour(center, size - Vector2.ONE * 0.018, 0.008, -0.001)
 	_control_band(aperture, lip, "dashpad", Color("d1d0ca"))
 	_control_band(lip, return_edge, "dashpad", Color("b0b0a9"))
-	_control_band(return_edge, back, "vinyl", Color("c1c4be"))
-	_control_cap(frame, back, -0.094, "vinyl", Color("969b95"))
-	# The lowered lid exposes a recessed tray, raised side ribs and latch.
-	# Its hinge runs along the lower rim of the cubby.
-	var hinge := _dashboard_face(center.x, rect.position.y + 0.003, -0.004)
-	var tray_basis := Basis(Vector3.RIGHT, -1.34)
-	var tray := Transform3D(tray_basis, hinge - tray_basis.y * 0.042)
-	var outer_size := Vector2(size.x - 0.006, 0.104)
-	var underside := _control_loop(tray, outer_size - Vector2.ONE * 0.005, 0.010, -0.006)
-	var edge := _control_loop(tray, outer_size, 0.011, -0.003)
-	var roll := _control_loop(tray, outer_size, 0.011, 0.001)
-	var rim := _control_loop(tray, outer_size - Vector2(0.006, 0.005), 0.010, 0.0032)
-	var recess := _control_loop(tray, outer_size - Vector2(0.022, 0.018), 0.008, -0.0005)
-	_control_cap(Transform3D(Basis(tray.basis.x, -tray.basis.y, -tray.basis.z), tray.origin),
-		underside, 0.006, "dashpad", Color("9b9e97"))
-	_control_band(underside, edge, "dashpad", Color("b5b7ac"))
-	_control_band(edge, roll, "dashpad", Color("d8d9ce"))
-	_control_band(roll, rim, "dashpad", Color("e2e3d9"))
-	_control_band(rim, recess, "dashpad", Color("d1d2c8"))
-	_control_cap(tray, recess, -0.0005, "dashpad", Color("d1d2c8"))
-	var catch_frame := tray.translated_local(Vector3(0.017, -0.040, 0.003))
-	_control_button(catch_frame, Vector2(0.054, 0.016), 0.0025, 0.0025, Color("575b54"))
-	_control_button(catch_frame.translated_local(Vector3(0, 0.002, 0.0025)),
-		Vector2(0.030, 0.011), 0.006, 0.0020, Color("95968c"))
-	# A period service booklet rests partly inside the cubby. Its cover uses a
-	# spare tile of the printed-controls atlas; the page block has real thickness.
-	var book := tray.translated_local(Vector3(-0.090, 0.025, 0.0036)).rotated_local(Vector3.BACK, 0.062)
-	var book_size := Vector2(0.136, 0.088)
-	var leaves := _control_loop(book, book_size - Vector2(0.001, 0.001), 0.0014, 0.0001)
-	var cover := _control_loop(book, book_size, 0.0013, 0.0036)
-	_control_band(leaves, cover, "visor_trim", Color("e8dfc5"))
-	_control_print(book.translated_local(Vector3(0, 0, 0.0037)), book_size, Rect2(781, 5, 235, 124))
+	_control_band(return_edge, lid_edge, "cabin_abs", Color("565856"))
+	_control_band(lid_edge, lid_face, "dashpad", Color("a7a7a5"))
+	_control_cap(frame, lid_face, -0.001, "dashpad", Color("c9c9c5"))
+	var latch_rect := Rect2(center.x - 0.031, rect.end.y - 0.031, 0.062, 0.018)
+	var latch := _console_frame(latch_rect)
+	_control_button(latch, latch_rect.size, 0.0018, 0.0022, Color("373837"))
+	_control_button(latch.translated_local(Vector3(0, 0.003, 0.0018)),
+		Vector2(0.046, 0.007), 0.003, 0.0015, Color("787877"))
 
 
 func _glove_contour(center: Vector2, size: Vector2, radius: float, depth: float) -> PackedVector3Array:
@@ -3040,7 +3082,7 @@ func _shift_knob() -> void:
 				var radial := Vector3(cos(angle), 0, sin(angle))
 				var section := profile[k]
 				var tangent := profile[mini(k + 1, profile.size() - 1)] - profile[maxi(k - 1, 0)]
-				pts.append(center + plane * (radial * Vector3(0.97, 0, 1.12) * section.x + Vector3.UP * section.y))
+				pts.append(center + plane * (radial * Vector3(1.10, 0, 1.17) * section.x + Vector3.UP * section.y))
 				ns.append(plane * (radial * tangent.y - Vector3.UP * tangent.x).normalized())
 				uv.append(_control_uv(Vector2(0.50, 0.49) + Vector2(radial.x, radial.z) * (section.x / 0.0143) * 0.40, 3))
 			_smooth_quad(pts, ns, "controls" if crown else "grip", Color("d0d2cf") if crown else Color("b1b3af"), [], uv if crown else PackedVector2Array())
@@ -3112,27 +3154,23 @@ func _build_steering_wheel() -> void:
 	_cabin_finish("grip", "aro-moldado", Color("caccc9"), 0.42)
 	materials["grip"].metallic_specular = 0.28
 	_steering_wheel(Vector3.ZERO)
-	# The hub, armature and two roots turn together on the column. A narrow
-	# reveal follows the horn pad up the inclined shoulder of each spoke.
 	_tube(-plane.z * 0.012, plane.z * 0.014, 0.037, 0.041, "grip", Color("818580"), 48)
+	# The two spokes sweep down to the rim at four and eight o'clock. Their
+	# inner edges form the arch above the open lower third of the wheel.
 	for side: float in [-1.0, 1.0]:
 		var joint := Transform3D(plane * Basis.from_scale(Vector3(side, 1, 1)), Vector3.ZERO)
-		_moulded_bar(joint, [Vector4(0.0, 0.025, -0.035, 0.016),
-			Vector4(0.027, 0.024, -0.036, 0.015), Vector4(0.055, 0.007, -0.043, 0.013),
-			Vector4(0.104, -0.015, -0.055, 0.009), Vector4(0.144, -0.027, -0.065, 0.005),
-			Vector4(0.153, -0.030, -0.068, 0.004), Vector4(0.158, -0.032, -0.069, 0.003),
-			Vector4(0.165, -0.029, -0.072, 0.007), Vector4(0.170, -0.021, -0.074, 0.009),
-			Vector4(0.172, -0.016, -0.077, 0.008)], 0.024, 0.005, "grip", Color("858985"), 0.31)
-	# The broad horn key has an almost planar face, cut facets along its two
-	# long edges and a stepped underside visible from the passenger seat.
-	var half: Array[Vector4] = [Vector4(0.0, 0.049, -0.034, 0.044),
-		Vector4(0.020, 0.049, -0.0344, 0.0437), Vector4(0.032, 0.0486, -0.0349, 0.0431),
-		Vector4(0.039, 0.0476, -0.0355, 0.0424), Vector4(0.043, 0.0452, -0.036, 0.0416),
-		Vector4(0.047, 0.038, -0.0366, 0.041), Vector4(0.054, 0.0245, -0.0378, 0.040),
-		Vector4(0.060, 0.0165, -0.0392, 0.039), Vector4(0.068, 0.0105, -0.041, 0.0376),
-		Vector4(0.081, 0.003, -0.0446, 0.035), Vector4(0.106, -0.0085, -0.052, 0.0298),
-		Vector4(0.133, -0.0199, -0.0609, 0.024), Vector4(0.149, -0.027, -0.0668, 0.0208),
-		Vector4(0.1518, -0.0285, -0.0673, 0.0197)]
+		_moulded_bar(joint, [Vector4(0.000, 0.032, -0.050, 0.020),
+			Vector4(0.049, 0.033, -0.050, 0.019), Vector4(0.075, 0.014, -0.058, 0.017),
+			Vector4(0.100, -0.011, -0.072, 0.014), Vector4(0.122, -0.036, -0.086, 0.012),
+			Vector4(0.137, -0.052, -0.100, 0.009), Vector4(0.147, -0.056, -0.111, 0.008),
+			Vector4(0.153, -0.054, -0.119, 0.007), Vector4(0.159, -0.047, -0.117, 0.006)],
+			0.027, 0.006, "grip", Color("c1c2bc"), 0.44)
+	# Raised horn pad with clipped shoulders. Its oblique end walls make
+	# separate seams against the two spokes on the face of the wheel.
+	var half: Array[Vector4] = [Vector4(0.0, 0.038, -0.0470, 0.044),
+		Vector4(0.040, 0.038, -0.0470, 0.043), Vector4(0.047, 0.037, -0.0465, 0.042),
+		Vector4(0.050, 0.036, -0.0440, 0.041), Vector4(0.055, 0.033, -0.0360, 0.040),
+		Vector4(0.064, 0.024, -0.0170, 0.038), Vector4(0.073, 0.015, -0.0015, 0.035)]
 	var stations: Array[Vector4] = []
 	for i in range(half.size() - 1, 0, -1):
 		var opposite := half[i]
@@ -3162,8 +3200,7 @@ func _horn_pad(plane: Basis, sections: Array[Vector4]) -> void:
 			Vector2(top - 0.0063, front - 0.0003), Vector2(top - 0.0052, front - 0.0008),
 			Vector2(top - 0.0008, front - 0.0054), Vector2(top, front - 0.0068),
 			Vector2(top, front - 0.019), Vector2(top - 0.0012, front - 0.021)]:
-			var skew := (yz.x - middle) * 0.37 * signf(station.x) * smoothstep(0.115, 0.149, absf(station.x))
-			ring.append(plane * Vector3(station.x + skew, yz.x, yz.y))
+			ring.append(plane * Vector3(station.x, yz.x, yz.y))
 		var distance := PackedFloat32Array([0.0])
 		for row in ring.size():
 			distance.append(distance[row] + ring[row].distance_to(ring[(row + 1) % ring.size()]))
@@ -3247,7 +3284,7 @@ func _rim_point(angle: float, section: float) -> Vector3:
 	var back := maxf(-sin(section), 0.0)
 	# The circular wire core carries an oval foam sleeve. The inside reaches
 	# into the spoke shoulders and four finger hollows sit behind either grip.
-	var shoulder := exp(-pow((sin(angle) + 0.26) / 0.19, 2.0)) * hold
+	var shoulder := exp(-pow((sin(angle) + 0.49) / 0.18, 2.0)) * hold
 	var finger := hold * back * back * (0.5 + 0.5 * cos(30.0 * angle))
 	var parting_line := 0.00045 * pow(inner, 75.0)
 	var radial_gauge := 0.0124 + 0.0012 * hold + 0.0052 * shoulder * inner + parting_line
@@ -3431,7 +3468,7 @@ func _street_coachwork() -> void:
 	var hinge := _backlight_point(0.192, 0.235, 0.022)
 	var lower_tip := _backlight_point(-0.038, 0.200, 0.013)
 	var upper_tip := _backlight_point(0.407, 0.269, 0.013)
-	var normal := Vector3(0, 0.90, 0.43).normalized()
+	var normal := _hatch_normal()
 	_round_face(pivot, 0.018, normal, "dark", Color("282b2a"), 18)
 	_ellipsoid(pivot + normal * 0.002, Vector3(0.012, 0.009, 0.010), "dark", Color("383c3a"))
 	_shut_line(pivot + normal * 0.007, arm_elbow, normal, 0.015, Color("2f3330"))
@@ -3441,10 +3478,14 @@ func _street_coachwork() -> void:
 	_shut_line(hinge, upper_tip.lerp(blade_pin, 0.23) + normal * 0.003, normal, 0.006, Color("474a45"))
 
 
+func _hatch_normal() -> Vector3:
+	return Vector3.RIGHT.cross(HATCH_GLASS_TOP - HATCH_GLASS_BOTTOM).normalized()
+
+
 func _backlight_point(x: float, height: float, lift: float) -> Vector3:
 	var edge := HATCH_GLASS_BOTTOM.lerp(HATCH_GLASS_TOP, height)
 	var crown := 0.012 * (1.0 - pow(x / edge.x, 2.0))
-	return Vector3(x, edge.y, edge.z) + Vector3(0, 0.90, 0.43).normalized() * (lift + crown)
+	return Vector3(x, edge.y, edge.z) + _hatch_normal() * (lift + crown)
 
 
 func _side_molding(side: float, start: float, finish: float, height: float) -> void:
@@ -3455,12 +3496,12 @@ func _side_molding(side: float, start: float, finish: float, height: float) -> v
 		for column in 2:
 			var t := (segment + column) / 20.0
 			var distance := lerpf(start, finish, t)
-			var taper := 0.45 + 0.55 * smoothstep(0.0, 0.089, minf(t, 1.0 - t))
+			var taper := 0.75 + 0.25 * smoothstep(0.0, 0.058, minf(t, 1.0 - t))
 			for profile in silhouette:
 				var on_panel := _side_point(distance, height + profile.x * taper, side)
 				points.append(on_panel + Vector3.RIGHT * (profile.y * taper * side))
 		for row in silhouette.size() - 1:
-			var color := Color("4d5150") if row == 3 else Color("383c3b")
+			var color := Color("616562") if row == 3 else Color("3a3e3c")
 			var shift := silhouette.size()
 			_quad(points[row], points[row + 1], points[shift + row + 1], points[shift + row], "rub_strip", color, Vector3.RIGHT * side)
 
@@ -3530,16 +3571,23 @@ func _build_body_shadow() -> void:
 	_box(Vector3(0, 0.090, 1.422), Vector3(1.45, 0.51, 0.78), "shadow", Color.WHITE)
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(side * 0.700, 0.064, 0.20), Vector3(0.115, 0.43, 2.42), "shadow", Color.WHITE)
-	_box(Vector3(0, 0.875, 0.36), Vector3(1.145, 0.016, 0.919), "shadow", Color.WHITE)
+	_box(Vector3(0, 0.875, (FRONT_GLASS_TOP.z + HATCH_GLASS_TOP.z) * 0.5),
+		Vector3(1.145, 0.016, HATCH_GLASS_TOP.z - FRONT_GLASS_TOP.z - 0.06), "shadow", Color.WHITE)
 	for side: float in [-1.0, 1.0]:
-		for station: float in [0.017, 0.520, 0.951]:
+		for station: float in [0.017, POST_SILL, 0.951]:
 			var inset := Vector3(-side * 0.026, -0.016, 0)
-			_line(_cabin_edge(station, 0, side) + inset, _cabin_edge(station, 1, side) + inset,
+			_line(_cabin_edge(station, 0, side) + inset, _cabin_edge(POST_ROOF if station == POST_SILL else station, 1, side) + inset,
 				0.033, "shadow", Color.WHITE)
 		_box(Vector3(side * 0.847, 0.488, -0.544), Vector3(0.148, 0.078, 0.066), "shadow", Color.WHITE)
 
 
 func _build_wheel() -> void:
+	# The wheel is saved separately. Its silver paint has a softer finish
+	# than the steel hardware already saved with the body.
+	var wheel_steel: StandardMaterial3D = materials["steel"]
+	wheel_steel.metallic = 0.15
+	wheel_steel.roughness = 0.52
+	wheel_steel.metallic_specular = 0.31
 	# The narrow 145 R13 tire has a 568 mm outside diameter and a tall sidewall.
 	var profile: Array[Vector2] = [Vector2(-0.063, 0.176), Vector2(-0.071, 0.211), Vector2(-0.075, 0.245),
 		Vector2(-0.066, 0.270), Vector2(-0.049, 0.282), Vector2(-0.033, 0.283), Vector2(-0.026, 0.282),
@@ -3561,7 +3609,7 @@ func _build_wheel() -> void:
 				var groove := _tread_cut(section, turn)
 				var tangent_cut := (_tread_cut(section, turn + 0.0007) - _tread_cut(section, turn - 0.0007)) / (TAU * section.y * 0.0014)
 				section.y -= 0.0048 * groove
-				colors.append(Color("3b3c39").lerp(Color("202220"), groove))
+				colors.append(Color("30312f").lerp(Color("161715"), groove))
 				points.append(_wheel_point(section, angle, 1.0))
 				var normal := Vector3(tangent.x * cos(angle), -tangent.y, tangent.x * sin(angle)).normalized()
 				var around := Vector3(-sin(angle), 0, cos(angle))
@@ -3788,26 +3836,31 @@ func _hood_normal(z: float, t: float) -> Vector3:
 	return along.cross(across).normalized()
 
 
-func _arch_bottom(z: float) -> float:
-	var lower := SILL_Y
+func _arch_bottom(z: float, scale: float = 1.0) -> float:
 	for axle: float in AXLES:
-		var distance := absf(z - axle) / _arch_width(axle)
-		if distance < 1.0:
-			lower = maxf(lower, WHEEL_Y + _arch_top(axle) * sqrt(1.0 - distance * distance))
-	return lower
+		var run := absf(z - axle)
+		var width := _arch_width(axle) * scale
+		if run <= width:
+			var radius := run / width
+			return WHEEL_Y + _arch_top(axle) * scale * sqrt(1.0 - radius * radius)
+		if run < width + ARCH_FOOT_RUN:
+			return lerpf(WHEEL_Y, SILL_Y, (run - width) / ARCH_FOOT_RUN)
+	return SILL_Y
 
 
 func _side_width(z: float, y: float) -> float:
 	var y_shoulder := _shoulder_height(z)
-	var shoulder := 0.016 * smoothstep(y_shoulder - 0.023, y_shoulder - 0.002, y)
-	var roll := 0.031 * smoothstep(y_shoulder + 0.009, _body_height(z), y)
+	var shoulder := 0.014 * smoothstep(y_shoulder - 0.017, y_shoulder + 0.004, y)
+	# A recessed lower return catches shade directly below the pressed belt.
+	shoulder -= 0.004 * smoothstep(y_shoulder - 0.038, y_shoulder - 0.017, y)
+	shoulder -= 0.002 * smoothstep(y_shoulder + 0.004, y_shoulder + 0.024, y)
+	var roll := 0.023 * smoothstep(y_shoulder + 0.008, _body_height(z), y)
 	var sill := 0.023 * smoothstep(-0.102, -0.136, y) + 0.020 * smoothstep(-0.138, SILL_Y, y)
 	var flare := 0.0
 	for axle: float in AXLES:
-		var distance := Vector2((z - axle) / _arch_width(axle), (y - WHEEL_Y) / _arch_top(axle)).length()
-		flare += 0.024 * (1.0 - smoothstep(0.99, 1.21, distance)) * smoothstep(0.80, 0.99, distance)
+		flare += 0.016 * (1.0 - smoothstep(1.035, 1.174, _arch_radius(axle, z, y)))
 	# Stamped door skins bow between the sill and the belt crease.
-	var door_crown := 0.014 * sin(PI * clampf(inverse_lerp(-0.138, y_shoulder, y), 0.0, 1.0))
+	var door_crown := 0.011 * sin(PI * clampf(inverse_lerp(-0.138, y_shoulder, y), 0.0, 1.0))
 	return _body_width(z) - 0.020 + shoulder - roll - sill + flare + door_crown
 
 
@@ -3869,9 +3922,10 @@ func _vertex_color(label: String, color: Color, point: Vector3) -> Color:
 	var side := smoothstep(0.52, 0.76, absf(point.x))
 	var arch := 0.0
 	for axle: float in AXLES:
-		var distance := Vector2((point.z - axle) / _arch_width(axle), (point.y - WHEEL_Y) / _arch_top(axle)).length()
+		var distance := _arch_radius(axle, point.z, point.y)
 		arch = maxf(arch, 1.0 - smoothstep(1.01, 1.16, distance))
-	var shading := low * (0.115 - side * 0.030) + arch * side * 0.080
+	var crease := exp(-pow((point.y - _shoulder_height(point.z) + 0.010) / 0.010, 2))
+	var shading := low * 0.24 + arch * side * 0.12 + crease * side * 0.48
 	return color.lerp(Color("756b58"), shading).srgb_to_linear()
 
 func _ellipsoid(center: Vector3, radii: Vector3, label: String, color: Color) -> void:
@@ -3906,7 +3960,7 @@ func _side_seam_segment(side: float, a: Vector2, b: Vector2) -> void:
 	var normal := Vector3.RIGHT * side
 	var outward := normal * 0.0055
 	_shut_line(_side_point(a.x, a.y, side) + outward, _side_point(b.x, b.y, side) + outward,
-		normal, 0.0043, Color("706d64"))
+		normal, 0.0052, Color("482d28"))
 
 
 func _shut_line(a: Vector3, b: Vector3, normal: Vector3, width: float, color := Color("53514a")) -> void:

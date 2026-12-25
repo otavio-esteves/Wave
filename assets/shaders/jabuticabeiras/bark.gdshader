@@ -19,8 +19,8 @@ varying float grain_weight;
 
 void vertex() {
 	canopy_light = has_canopy_light ? CUSTOM0.rg : vec2(1.0);
-	grain_position = vec3(UV.x, UV.y, UV2.x) * grain_scale;
-	rest_position = VERTEX * grain_scale;
+	grain_position = vec3(UV.x, UV.y, UV2.x) * grain_scale * 1.62;
+	rest_position = VERTEX * grain_scale * 1.62;
 	grain_weight = UV2.y;
 }
 
@@ -78,7 +78,13 @@ void fragment() {
 			projection_weights(micro_dx, micro_dy)).b;
 		pores_in_color += (fine_detail - 0.5) * 1.35;
 	}
-	ALBEDO = base * bark_tint.rgb * COLOR.rgb * (1.0 + pores_in_color * pore_contrast);
+	// The exfoliating skin catches daylight on the pale plates; older wood
+	// underneath is cooler and more muted than newly exposed cinnamon bark.
+	float bark_value = dot(base, vec3(0.26, 0.64, 0.10));
+	vec3 weathered = mix(vec3(bark_value) * vec3(0.99, 1.02, 1.01), base, 0.64);
+	float plate = smoothstep(0.28, 0.70, bark_value + pores_in_color * 0.10);
+	base = mix(weathered * 0.86, base * vec3(1.10, 1.09, 1.06), plate);
+	ALBEDO = base * bark_tint.rgb * COLOR.rgb * (1.0 + pores_in_color * pore_contrast * 1.31);
 	float shelter = mix(0.73, 1.0, canopy_light.y);
 	ALBEDO *= shelter * mix(baked_sun ? 0.57 : 0.86, 1.0, canopy_light.x);
 	AO = response.r * shelter;

@@ -52,7 +52,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var text := "R" if gear < 0 else ("N" if gear == 0 else str(gear))
 	if _from_seat:
-		# The real dials already display speed and revs. Keep the gear and
+		# The analog speedometer is visible behind the wheel. Keep the gear and
 		# road/time readout available in the same corner of the cockpit.
 		var value := "%s   ·   %s" % [text, caption]
 		var width := ceilf(font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 22.0

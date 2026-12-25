@@ -102,10 +102,11 @@ func _run() -> void:
 		"the shared car loads woven seat inserts and the tire sidewall print")
 	_check(_passenger_cushion_depth(body.mesh) > 0.018,
 		"the passenger cushion rises under the thighs and dips towards the hip seam")
-	_check(_tunnel_clears_radio(body.mesh), "the transmission tunnel leaves the radio face visible from the driver's seat")
+	_check(_tunnel_clears_center_stack(body.mesh), "the transmission tunnel leaves the lower center stack visible from the driver's seat")
+	_check(_has_center_stack_cover(body.mesh), "a recessed blanking plate spans the DIN opening below the heater sliders")
 	_check(_carpet_clears_console(body.mesh), "the carpet sits below the moulded console ahead of the gear lever")
 	_check(_dash_clears_side_glass(body.mesh), "both ends of the dashboard fit inside the quarter-lights")
-	_check(_instrument_face_clear(body.mesh), "the dashboard and switch surround leave both printed scales visible from the driver's eye")
+	_check(_instrument_face_clear(body.mesh), "the dashboard and switch surround leave all three printed scales visible from the driver's eye")
 	_check(_closed_seat_flank(body.mesh), "the right flank of the driver's backrest faces the cabin without missing triangles")
 	var trim := lamps.get("Hatch1000_door_card") as StandardMaterial3D
 	var ink := lamps.get("Hatch1000_control_ink") as StandardMaterial3D
@@ -116,7 +117,7 @@ func _run() -> void:
 		"door vinyl and dash grain load their packed normals and roughness")
 	_check(ink != null and ink.albedo_texture != null and ink.albedo_texture.resource_path.ends_with("/console.png")
 		and ink.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR,
-		"the separate mechanical keys and heater face carry their transparent printed legends")
+		"the heater sliders carry their printed airflow and temperature scales")
 	var wheel := body.get_node("SteeringWheel") as MeshInstance3D
 	var badge_uv_area := _printed_area(wheel.mesh, "Hatch1000_horn_badge", Rect2(0, 0, 1, 1))
 	_check(_has_vent_depth(body.mesh) and badge_uv_area > 0.73, "four recessed vent assemblies retain both rows of blades and the horn medallion remains complete")
@@ -296,7 +297,22 @@ func _closed_seat_flank(mesh: ArrayMesh) -> bool:
 	return true
 
 
-func _tunnel_clears_radio(mesh: ArrayMesh) -> bool:
+func _has_center_stack_cover(mesh: ArrayMesh) -> bool:
+	var fascia := TriangleMesh.new()
+	if not fascia.create_from_faces(_trim_triangles(mesh, "Hatch1000_cabin_abs")):
+		return false
+	# A continuous face sits behind the lower bezel across the width of the DIN opening.
+	for y: float in [0.284, 0.294, 0.304]:
+		for x: float in [-0.084, -0.045, 0.005, 0.046, 0.082]:
+			var hit := fascia.intersect_segment(Vector3(x, y, -0.18), Vector3(x, y, -0.25))
+			if hit.is_empty() or hit.normal.z < 0.98:
+				return false
+			if hit.position.z < -0.222 or hit.position.z > -0.212:
+				return false
+	return true
+
+
+func _tunnel_clears_center_stack(mesh: ArrayMesh) -> bool:
 	for i in mesh.get_surface_count():
 		if mesh.surface_get_material(i).resource_name != "Hatch1000_carpet":
 			continue

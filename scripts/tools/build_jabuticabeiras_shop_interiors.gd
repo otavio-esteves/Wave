@@ -2,6 +2,7 @@ extends RefCounted
 
 const Masonry = preload("res://scripts/tools/build_jabuticabeiras_masonry.gd")
 const M = Masonry.Finish
+const MarketStock = preload("res://scripts/tools/build_jabuticabeiras_market_stock.gd")
 const IVORY := Color("e1d7bd")
 const STEEL := Color("576162")
 const RUBBER := Color("313938")
@@ -36,7 +37,8 @@ func bakery(frame: Transform3D, opening: Rect2, green: Color) -> void:
 			var at := Vector3(x, y + 0.103, -2.16 - (item % 2) * 0.081)
 			if row < 3:
 				var longer := (row + item) % 4 == 0
-				var size := Vector3(0.153 + (item % 3) * 0.017, 0.092 + row * 0.008, 0.25 if longer else 0.108)
+				var size := Vector3(0.236 if longer else 0.161 + (item % 3) * 0.017, 0.092 + row * 0.008, 0.108)
+				at.y = y + 0.0325 + size.y * 0.385
 				_street.add_instance("bread_roll", "baked_bread", frame * at, size,
 					frame.basis.get_euler().y + sin(float(item + row * 3)) * 0.49, false)
 			elif item % 3 != 1:
@@ -92,7 +94,8 @@ func workshop(frame: Transform3D, bay: Rect2, steel: Color) -> void:
 	_mass.box(door + Vector3(0.33, -0.185, 0.127), Vector3(0.08, 0.044, 0.108), M.METAL, Color("b39b72"))
 
 
-func market(frame: Transform3D, width: float, opening: Rect2, joinery: Color) -> void:
+func market(frame: Transform3D, width: float, opening: Rect2, joinery: Color, stock: MarketStock = null) -> void:
+	var goods := stock if stock != null else MarketStock.new()
 	var rear := -3.84
 	var floor := Color("b5a187")
 	_mass.box(Vector3(0, 0.015, -1.55), Vector3(width - 0.16, 0.17, 4.68), M.SHOP_TILE, floor)
@@ -114,9 +117,11 @@ func market(frame: Transform3D, width: float, opening: Rect2, joinery: Color) ->
 	_street.add_lamp(frame * Vector3(1.23, 2.62, -2.28), 3.11, 1.0, 0.12)
 	for side: float in [-1.0, 1.0]:
 		var table := Vector3(side * opening.size.x * 0.30, 0.12, 0.67 if side < 0.0 else 1.04)
-		_produce_table(table, opening.size.x * 0.32, int(side > 0.0), joinery)
-		_produce_crate(table + Vector3(side * 0.34, 0.032, -0.50), 0.55, Color("6d6450"), -1)
-		_produce_crate(table + Vector3(side * 0.30, 0.24, -0.58), 0.52, Color("75827a"), -1)
+		_produce_table(table, opening.size.x * 0.32, int(side > 0.0), joinery, frame, goods)
+		_slatted_crate(table + Vector3(side * 0.34, 0.032, -0.50), 0.55, Color("6d6450"))
+		_slatted_crate(table + Vector3(side * 0.30, 0.24, -0.58), 0.52, Color("75827a"))
+	if stock == null:
+		goods.install(_street.scene_root)
 
 
 func hardware(frame: Transform3D, opening: Rect2, trim: Color) -> void:
@@ -166,7 +171,7 @@ func _compressor(base: Vector3, frame: Transform3D) -> void:
 	var metal := Color("926039")
 	var yaw := frame.basis.get_euler().y
 	var hub := tank + Vector3(0.0, 1.03, -0.39)
-	_street.add_instance("bread_roll", "baked_compressor", frame * tank, Vector3(0.44, 0.44, 1.14), yaw, false)
+	_street.add_instance("compressor_tank", "baked_compressor", frame * tank, Vector3(0.44, 0.44, 1.14), yaw, false)
 	for depth: float in [-0.31, 0.30]:
 		_mass.box(tank + Vector3(0.0, -0.22, depth), Vector3(0.37, 0.27, 0.15), M.METAL, IRON)
 	_mass.eased_box(tank + Vector3(0, 0.32, 0.14), Vector3(0.32, 0.26, 0.41), 0.036, M.METAL, metal)
@@ -184,7 +189,7 @@ func _compressor(base: Vector3, frame: Transform3D) -> void:
 			frame * (hub + Vector3(cos(b), sin(b), 0) * 0.21), 0.016, "grate")
 
 
-func _produce_table(base: Vector3, width: float, style: int, color: Color) -> void:
+func _produce_table(base: Vector3, width: float, style: int, color: Color, frame: Transform3D, stock: MarketStock) -> void:
 	var counter := base + Vector3.UP * 0.72
 	_mass.eased_box(counter, Vector3(width, 0.092, 0.79), 0.024, M.FASCIA, TIMBER)
 	_mass.box(counter - Vector3(0, 0.147, -0.30), Vector3(width - 0.10, 0.21, 0.135), M.FASCIA, color)
@@ -194,10 +199,13 @@ func _produce_table(base: Vector3, width: float, style: int, color: Color) -> vo
 				M.PAINTED_JOINERY, color)
 	for index in 3:
 		var x := (index - 1) * width * 0.31
-		_produce_crate(counter + Vector3(x, 0.049, 0.012), width * 0.30, TIMBER, index + style * 3)
+		var crate := counter + Vector3(x, 0.049, 0.012)
+		var contents := [MarketStock.Kind.ORANGE, MarketStock.Kind.TOMATO, MarketStock.Kind.POTATO] if style == 0 else [
+			MarketStock.Kind.BANANA, MarketStock.Kind.ORANGE, MarketStock.Kind.TOMATO]
+		_stocked_crate(stock, frame, crate, width * 0.30, contents[index], style * 791 + index * 151 + 37)
 
 
-func _produce_crate(base: Vector3, width: float, color: Color, content: int) -> void:
+func _slatted_crate(base: Vector3, width: float, color: Color) -> void:
 	_mass.box(base + Vector3.UP * 0.029, Vector3(width, 0.056, 0.56), M.WOOD, color.darkened(0.24))
 	for side: float in [-1.0, 1.0]:
 		for row in 2:
@@ -208,34 +216,11 @@ func _produce_crate(base: Vector3, width: float, color: Color, content: int) -> 
 		for depth: float in [-0.25, 0.25]:
 			var corner := base + Vector3(side * (width * 0.5 - 0.036), 0.105, depth)
 			_mass.box(corner, Vector3(0.065, 0.21, 0.055), M.WOOD, color.darkened(0.17))
-	if content < 0:
-		return
-	var fruit: Color = [Color("cf8b46"), Color("a96b43"), Color("8c9956"),
-		Color("905446"), Color("ceac5c"), Color("628074")][content]
-	for index in 12:
-		var x := (index % 3 - 1.0) * width * 0.263
-		var z := (floorf(index / 3.0) - 1.5) * 0.119
-		var variation := 0.55 + 0.45 * sin(float(index * 4 + content * 6))
-		var radius := 0.066 + 0.015 * variation
-		var at := base + Vector3(x + (variation - 0.5) * 0.033, 0.135 + 0.035 * variation, z)
-		_fruit(at, radius, fruit.lightened(variation * 0.14))
-	_mass.box(base + Vector3(width * 0.21, 0.15, 0.286), Vector3(0.095, 0.066, 0.017), M.FASCIA, PAPER)
-
-
-func _fruit(at: Vector3, radius: float, color: Color) -> void:
-	const RINGS := [Vector2(0.48, -0.70), Vector2(1.0, -0.08), Vector2(0.76, 0.67), Vector2(0.29, 0.82)]
-	for segment in 7:
-		var a := Vector3(cos(TAU * segment / 7.0), 0.0, sin(TAU * segment / 7.0))
-		var b := Vector3(cos(TAU * (segment + 1.0) / 7.0), 0.0, sin(TAU * (segment + 1.0) / 7.0))
-		for index in range(RINGS.size() - 1):
-			var lower: Vector2 = RINGS[index]
-			var higher: Vector2 = RINGS[index + 1]
-			var low := at + Vector3.UP * radius * lower.y
-			var high := at + Vector3.UP * radius * higher.y
-			_mass.quad(low + a * radius * lower.x, high + a * radius * higher.x,
-				high + b * radius * higher.x, low + b * radius * lower.x, M.PRODUCE, color.lightened(index * 0.046))
-		var cap := at + Vector3.UP * radius * 0.82
-		_mass.triangle(cap, cap + b * radius * 0.29, cap + a * radius * 0.29, M.PRODUCE, color.lightened(0.065))
+		# Small dark nail heads bind the thin fruit-box slats to the corner posts.
+		for row in 2:
+			for side_x: float in [-1.0, 1.0]:
+				var tack := base + Vector3(side_x * (width * 0.5 - 0.037), 0.067 + row * 0.084, side * 0.283)
+				_mass.box(tack, Vector3(0.011, 0.010, 0.003), M.METAL, Color("504c40"), 0.78)
 
 
 func _round(center: Vector3, top_radius: float, lower_radius: float, height: float,
@@ -248,3 +233,58 @@ func _round(center: Vector3, top_radius: float, lower_radius: float, height: flo
 		_mass.quad(low + a * lower_radius, high + a * top_radius, high + b * top_radius,
 			low + b * lower_radius, finish, color)
 		_mass.triangle(high, high + b * top_radius, high + a * top_radius, finish, color.lightened(0.055))
+
+
+# Slatted produce stand on the uphill return of the corner grocery.
+func produce_stall(span: float, frame: Transform3D, stock: MarketStock) -> void:
+	var timber := Color("8f7256")
+	_mass.box(Vector3(0, 0.70, 0.57), Vector3(span - 0.13, 0.56, 0.76), M.WOOD, timber.darkened(0.22))
+	var cell := (span - 0.32) / 4.0
+	for i in 4:
+		var x := (i - 1.5) * cell
+		var contents := [MarketStock.Kind.TOMATO, MarketStock.Kind.POTATO, MarketStock.Kind.BANANA, MarketStock.Kind.ORANGE]
+		_stocked_crate(stock, frame, Vector3(x, 1.01, 0.84), cell - 0.035, contents[i], 6271 + 931 * i)
+	var bays := 3
+	var bay_width := (span - 0.25) / bays
+	for y: float in MarketStock.SHELF_HEIGHTS:
+		_mass.box(Vector3(0, y, 0.36), Vector3(span - 0.17, 0.052, 0.55), M.WOOD, timber)
+	stock.pantry(frame, span)
+	for i in bays + 1:
+		_mass.box(Vector3((i - 1.5) * bay_width, 2.02, 0.43), Vector3(0.042, 0.99, 0.16), M.WOOD, timber.darkened(0.15))
+
+
+func begin_stock_display() -> MarketStock:
+	return MarketStock.new()
+
+
+func finish_stock_display(stock: MarketStock) -> void:
+	stock.install(_street.scene_root)
+
+
+func _stocked_crate(stock: MarketStock, frame: Transform3D, base: Vector3, width: float, kind: MarketStock.Kind, seed_value: int) -> void:
+	_slatted_crate(base, width, TIMBER)
+	var z_near := 0.247
+	var z_far := -0.25
+	var y_near := 0.18
+	var y_far := 0.51
+	for side: float in [-1.0, 1.0]:
+		var near := base + Vector3(side * width * 0.47, y_near - 0.055, z_near)
+		var far := base + Vector3(side * width * 0.47, y_far - 0.036, z_far)
+		# The back stands higher than the retaining lip; the wedge is visible
+		# between the wooden slats when viewed along the street.
+		var side_x := Vector3.RIGHT * side * 0.032
+		_mass.quad(near, far, far + Vector3.UP * 0.075, near + Vector3.UP * 0.075, M.WOOD, TIMBER)
+		_mass.quad(near + Vector3.UP * 0.075, far + Vector3.UP * 0.075,
+			far + Vector3.UP * 0.075 + side_x, near + Vector3.UP * 0.075 + side_x, M.WOOD, TIMBER)
+	_mass.box(base + Vector3(0, y_far * 0.5, z_far - 0.014), Vector3(width, y_far, 0.041), M.WOOD, TIMBER.darkened(0.11))
+	var across := Vector3.RIGHT * width * 0.94
+	var depth := Vector3(0.0, 0.285, -0.49)
+	var start := base + Vector3(-width * 0.47, 0.105, 0.245)
+	var shades := [Color("927750"), Color("8c6945"), Color("a77d50"), Color("8c704c"), Color("9c7d52")]
+	for slat in 5:
+		var edge := start + depth * (slat / 5.0)
+		var end := edge + depth * 0.193
+		var tint: Color = shades[(slat + seed_value) % shades.size()]
+		_mass.quad(edge, edge + across, end + across, end, M.WOOD, tint, 0.70)
+		_mass.quad(edge - Vector3.UP * 0.015, edge + across - Vector3.UP * 0.015, edge + across, edge, M.WOOD, tint.darkened(0.27))
+	stock.heap(frame, base, width, kind, seed_value)
